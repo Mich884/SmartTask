@@ -1,39 +1,39 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  addDays,
-  dayNumber,
-  formatWeekRange,
-  shortWeekday,
-  slotStartHour,
-  weekDays,
-} from '../lib/date'
-import type { DayItem } from '../lib/store'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { addDays, dayNumber, formatWeekRange, shortWeekday, weekDays } from '../lib/date'
+import { clock } from '../lib/plan'
+import type { Block } from '../lib/plan'
 import type { Task } from '../lib/types'
 
-/** Rows of the grid: 6:00 up to 21:00. Every time slot starts inside this range. */
-const HOURS = Array.from({ length: 16 }, (_, index) => index + 6)
+const START_HOUR = 6
+const END_HOUR = 22
+/** Keep in step with the 64px row in index.css. */
+const HOUR_HEIGHT = 64
+const HOURS = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, index) => START_HOUR + index)
+const COLUMN_HEIGHT = HOURS.length * HOUR_HEIGHT
+const PIXELS_PER_MINUTE = HOUR_HEIGHT / 60
+const START_MINUTE = START_HOUR * 60
 
 interface Props {
   today: string
   diceId?: string
-  itemsForDay: (day: string) => DayItem[]
+  planForDay: (day: string) => Block[]
   onOpen: (task: Task) => void
 }
 
-export default function WeekCalendar({ today, diceId, itemsForDay, onOpen }: Props) {
+export default function WeekCalendar({ today, diceId, planForDay, onOpen }: Props) {
   const [offset, setOffset] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const days = useMemo(() => weekDays(addDays(today, offset * 7)), [today, offset])
-  const columns = days.map((day) => itemsForDay(day))
-  const planned = columns.reduce((total, items) => total + items.length, 0)
+  const plans = days.map((day) => planForDay(day))
+  const planned = plans.reduce((total, blocks) => total + blocks.length, 0)
 
   // On a phone the week is wider than the screen, so bring today into view.
   useEffect(() => {
     const container = scrollRef.current
     const index = days.indexOf(today)
     if (!container || index < 0) return
-    const width = container.querySelector<HTMLElement>('.cal-day')?.offsetWidth ?? 88
-    const hourColumn = 40
+    const width = container.querySelector<HTMLElement>('.cal-day')?.offsetWidth ?? 92
+    const hourColumn = 44
     container.scrollLeft = Math.max(
       0,
       index * width + hourColumn - (container.clientWidth - width) / 2,
@@ -71,31 +71,73 @@ export default function WeekCalendar({ today, diceId, itemsForDay, onOpen }: Pro
             </div>
           ))}
 
-          {HOURS.map((hour) => (
-            <Fragment key={hour}>
-              <div className="cal-hour">{String(hour).padStart(2, '0')}:00</div>
-              {days.map((day, index) => {
-                const items = columns[index].filter(
-                  (item) => slotStartHour(item.task.slot) === hour,
+          <div className="cal-hours" style={{ height: COLUMN_HEIGHT }}>
+            {HOURS.map((hour) => (
+              <span key={hour} style={{ top: (hour - START_HOUR) * HOUR_HEIGHT + 2 }}>
+                {clock(hour * 60)}
+              </span>
+            ))}
+          </div>
+
+          {days.map((day, index) => (
+            <div
+              key={day}
+              className={`cal-col ${day === today ? 'is-today' : ''}`}
+              style={{ height: COLUMN_HEIGHT }}
+            >
+              {plans[index].map((block, position) => {
+                // Long days can run past 22:00, so keep every block inside the grid.
+                const top = Math.min(
+                  Math.max(0, (block.start - START_MINUTE) * PIXELS_PER_MINUTE),
+                  COLUMN_HEIGHT - 14,
                 )
+                const height = Math.min(
+                  Math.max(block.minutes * PIXELS_PER_MINUTE, 14),
+                  COLUMN_HEIGHT - top,
+                )
+
+                if (block.kind === 'rest') {
+                  return (
+                    <div
+                      key={`rest-${position}`}
+                      className="cal-rest"
+                      style={{ top, height }}
+                      title={`${block.label}, ${block.minutes} min`}
+                    >
+                      <span>{block.minutes}m</span>
+                    </div>
+                  )
+                }
+
+                const { task, done } = block.item
+                const compact = height < 30
                 return (
-                  <div key={day} className={`cal-cell ${day === today ? 'is-today' : ''}`}>
-                    {items.map((item) => (
-                      <button
-                        key={item.task.id}
-                        className={`cal-task ${item.done ? 'is-done' : ''} ${
-                          diceId === item.task.id ? 'is-dice' : ''
-                        }`}
-                        onClick={() => onOpen(item.task)}
-                      >
-                        {diceId === item.task.id && <span aria-hidden="true">⚄ </span>}
-                        {item.task.title}
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    key={task.id}
+                    className={`cal-block ${done ? 'is-done' : ''} ${
+                      diceId === task.id ? 'is-dice' : ''
+                    } ${compact ? 'is-compact' : ''}`}
+                    style={{ top, height }}
+                    onClick={() => onOpen(task)}
+                  >
+                    {compact ? (
+                      <span className="cal-block-title">
+                        {diceId === task.id && '⚄ '}
+                        {task.title}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="cal-block-time">
+                          {clock(block.start)}
+                          {diceId === task.id && ' ⚄'}
+                        </span>
+                        <span className="cal-block-title">{task.title}</span>
+                      </>
+                    )}
+                  </button>
                 )
               })}
-            </Fragment>
+            </div>
           ))}
         </div>
       </div>
