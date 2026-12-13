@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, dayNumber, formatWeekRange, shortWeekday, weekDays } from '../lib/date'
-import { clock } from '../lib/plan'
+import { clock, nextOnly } from '../lib/plan'
 import type { Block } from '../lib/plan'
 import type { Task } from '../lib/types'
 
@@ -25,7 +25,8 @@ export default function WeekCalendar({ today, nowMinutes, diceId, planForDay, on
   const [offset, setOffset] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const days = useMemo(() => weekDays(addDays(today, offset * 7)), [today, offset])
-  const plans = days.map((day) => planForDay(day))
+  // Each task shows at its next time only, so the week stays light.
+  const plans = nextOnly(days.map((day) => planForDay(day)))
   const planned = plans.reduce((total, blocks) => total + blocks.length, 0)
 
   // On a phone the week is wider than the screen, so bring today into view.

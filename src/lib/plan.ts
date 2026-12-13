@@ -78,6 +78,34 @@ export function orderItems(items: DayItem[], diceId?: string): DayItem[] {
 }
 
 /**
+ * Keep only the next version of each task across the days. A daily task then
+ * fills one place on the week, not seven, and the calendar stays calm.
+ */
+export function nextOnly(plans: Block[][]): Block[][] {
+  const shown = new Set<string>()
+  return plans.map((blocks) => {
+    const kept: Block[] = []
+    // True while the block before this one is still on show.
+    let lastKept = false
+    for (const block of blocks) {
+      if (block.kind === 'rest') {
+        if (lastKept) kept.push(block)
+        lastKept = false
+        continue
+      }
+      if (shown.has(block.item.task.id)) {
+        lastKept = false
+        continue
+      }
+      shown.add(block.item.task.id)
+      kept.push(block)
+      lastKept = true
+    }
+    return kept
+  })
+}
+
+/**
  * Lay the day out on the clock: tasks start one after another inside their
  * time slot, and a rest is added after long tasks and after every two tasks.
  */
