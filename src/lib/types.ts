@@ -34,6 +34,35 @@ export interface Window {
   to: number
 }
 
+/**
+ * A break the user sets: work hours, lunch, a day off, a holiday.
+ * A whole day break runs from 0 to 1440.
+ */
+export interface FixedBreak {
+  id: string
+  label: string
+  /** Weekdays, Monday first 0 to 6. */
+  days: number[]
+  /** Minutes from midnight. */
+  from: number
+  to: number
+  /** Only these dates. Missing means every week. */
+  dateFrom?: string
+  dateTo?: string
+}
+
+/** How the app places its own breaks between tasks. */
+export interface BreakPlan {
+  /** At least this many breaks a day. */
+  minCount: number
+  /** At most this many breaks a day. */
+  maxCount: number
+  /** Shortest break, in minutes. */
+  minMinutes: number
+  /** Longest break, in minutes. */
+  maxMinutes: number
+}
+
 export interface Task {
   id: string
   title: string
@@ -58,6 +87,8 @@ export interface Task {
   showAt?: { day: string; minute: number }
   /** Days the task only shows on, for seasonal and dated tasks. */
   window?: Window
+  /** Weekdays the task may show on, Monday first 0 to 6. Missing means any day. */
+  days?: number[]
   createdAt: string
 }
 
@@ -85,6 +116,10 @@ export interface AppState {
   dice: DicePick | null
   /** Days a repeat task was pushed past. */
   skips?: Skip[]
+  /** Breaks the user set. */
+  breaks?: FixedBreak[]
+  /** How the app places its own breaks. */
+  breakPlan?: BreakPlan
 }
 
 export interface TaskInput {
@@ -96,4 +131,5 @@ export interface TaskInput {
   doneStep: Step
   missStep: Step
   window?: Window
+  days?: number[]
 }

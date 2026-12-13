@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { dayKey, SLOTS, SLOT_HINT, SLOT_LABEL, WEEKDAY_SHORT } from '../lib/date'
 import { STEP_UNITS, UNIT_LABEL, repeatStep, stepText } from '../lib/step'
+import { daysText } from '../lib/break'
 import {
   MONTH_NAMES,
   defaultWindow,
@@ -134,6 +135,7 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
   const [dates, setDates] = useState<Window>(
     task?.window ?? defaultWindow(task?.repeat ?? 'none', today),
   )
+  const [days, setDays] = useState<number[]>(task?.days ?? [])
   const datesUnit = windowUnit(repeat)
 
   /** A new repeat resets the steps only if they were still the plain ones. */
@@ -160,6 +162,7 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
       doneStep,
       missStep,
       window: dated && datesUnit ? dates : undefined,
+      days: repeat === 'none' ? undefined : days,
     })
   }
 
@@ -239,6 +242,42 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
             ))}
           </div>
         </div>
+
+        {repeat !== 'none' && (
+          <div className="field">
+            <span className="field-label">Days it can show</span>
+            <div className="chips chips-wrap">
+              <button
+                type="button"
+                className={`chip chip-small ${days.length === 0 ? 'is-on' : ''}`}
+                onClick={() => setDays([])}
+              >
+                Any day
+              </button>
+              {WEEKDAY_SHORT.map((name, index) => (
+                <button
+                  type="button"
+                  key={name}
+                  className={`chip chip-small ${days.includes(index) ? 'is-on' : ''}`}
+                  onClick={() =>
+                    setDays((current) =>
+                      current.includes(index)
+                        ? current.filter((day) => day !== index)
+                        : [...current, index].sort((a, b) => a - b),
+                    )
+                  }
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <p className="field-hint">
+              {days.length === 0
+                ? 'It can show on any day.'
+                : `It only shows on ${daysText(days)}.`}
+            </p>
+          </div>
+        )}
 
         {datesUnit && (
           <div className="field">

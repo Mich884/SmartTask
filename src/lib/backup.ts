@@ -1,10 +1,12 @@
 import { dayKey } from './date'
 import { repeatStep } from './step'
 import { cleanWindow } from './window'
+import { DEFAULT_BREAK_PLAN, cleanBreak, cleanBreakPlan } from './break'
 import type {
   AppState,
   Completion,
   DicePick,
+  FixedBreak,
   Repeat,
   Skip,
   Step,
@@ -35,6 +37,19 @@ function cleanDates(raw: unknown, repeat: Repeat): Window | undefined {
 }
 
 const REPEATS = ['none', 'halfHourly', 'hourly', 'daily', 'weekly', 'monthly', 'yearly']
+
+/** Weekdays the task may show on, Monday first. Missing means any day. */
+function cleanDays(raw: unknown, repeat: Repeat): number[] | undefined {
+  if (repeat === 'none' || !Array.isArray(raw)) return undefined
+  const days = [
+    ...new Set(
+      raw
+        .filter((day): day is number => typeof day === 'number' && day >= 0 && day <= 6)
+        .map((day) => Math.round(day)),
+    ),
+  ].sort((a, b) => a - b)
+  return days.length > 0 && days.length < 7 ? days : undefined
+}
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -81,6 +96,7 @@ function cleanTask(raw: unknown, today: string): Task | null {
     doneStep: cleanStep(value.doneStep, base),
     missStep: cleanStep(value.missStep, base),
     window: cleanDates(value.window, repeat),
+    days: cleanDays(value.days, repeat),
     showAt: DATE.test(showAtDay)
       ? { day: showAtDay, minute: Math.min(24 * 60 - 1, Math.max(0, Math.round(showAtMinute))) }
       : undefined,
@@ -144,7 +160,18 @@ export function parseBackup(raw: string): AppState | null {
         .filter((skip): skip is Skip => skip !== null && kept.has(skip.taskId))
     : []
 
-  return { tasks, completions, dice, skips }
+  const breaks = Array.isArray(value.breaks)
+    ? value.breaks.map(cleanBreak).filter((offer): offer is FixedBreak => offer !== null)
+    : []
+
+  return {
+    tasks,
+    completions,
+    dice,
+    skips,
+    breaks,
+    breakPlan: cleanBreakPlan(value.breakPlan ?? DEFAULT_BREAK_PLAN),
+  }
 }
 
 /** Save the whole list to a file in the downloads folder. Returns the file name. */
@@ -157,6 +184,8 @@ export function downloadBackup(state: AppState): string {
     completions: state.completions,
     dice: state.dice,
     skips: state.skips ?? [],
+    breaks: state.breaks ?? [],
+    breakPlan: state.breakPlan ?? DEFAULT_BREAK_PLAN,
   }
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)

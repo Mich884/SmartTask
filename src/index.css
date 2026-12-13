@@ -14,6 +14,8 @@
   --on-accent: #fff;
   --danger: #a8635a;
   --now: #b9854a;
+  --suggest: #8b6bb3;
+  --suggest-soft: #f0eaf7;
   --radius: 18px;
 }
 
@@ -32,6 +34,8 @@ html[data-period='morning'] {
   --ochre-soft: #f9eee3;
   --strike: #dbccc5;
   --now: #c58f68;
+  --suggest: #9370b8;
+  --suggest-soft: #f3ecf9;
 }
 
 html[data-period='afternoon'] {
@@ -48,6 +52,8 @@ html[data-period='afternoon'] {
   --ochre-soft: #f6ebd9;
   --strike: #d3c8b0;
   --now: #b9854a;
+  --suggest: #8b6bb3;
+  --suggest-soft: #f1eaf8;
 }
 
 html[data-period='evening'] {
@@ -67,6 +73,8 @@ html[data-period='evening'] {
   --on-accent: #14201a;
   --danger: #d08a7e;
   --now: #d8a46c;
+  --suggest: #b0a0d4;
+  --suggest-soft: #322f45;
 }
 
 * {
@@ -362,6 +370,12 @@ button {
   box-shadow: inset 3px 0 0 var(--sage);
 }
 
+/* A task the app moved in, because the user keeps missing it. */
+.row.is-suggested {
+  background: var(--suggest-soft);
+  box-shadow: inset 3px 0 0 var(--suggest);
+}
+
 .row.is-next .row-title {
   font-weight: 600;
 }
@@ -644,6 +658,32 @@ button {
   color: var(--muted);
   text-decoration: line-through;
   text-decoration-color: var(--strike);
+}
+
+/* A task the app moved in, because the user keeps missing it. */
+.cal-block.is-suggested {
+  background: var(--suggest-soft);
+  box-shadow: inset 2px 0 0 var(--suggest);
+}
+
+/* A break the user set: work, lunch, a day off. */
+.cal-fixed {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  overflow: hidden;
+  padding: 1px 4px;
+  border-radius: 6px;
+  border: 1px dashed var(--line);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--soft) 0 5px,
+    var(--tint) 5px 10px
+  );
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.2;
+  z-index: 1;
 }
 
 .cal-now {
@@ -1047,6 +1087,117 @@ button {
   background: var(--sage-soft);
   border-color: var(--sage);
   color: var(--sage);
+}
+
+/* Settings panel */
+.settings-part {
+  margin-bottom: 20px;
+}
+
+.settings-part h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings-part .field-hint {
+  margin: 0 0 10px;
+}
+
+.break-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.break-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.break-item:last-child {
+  border-bottom: 0;
+}
+
+.break-item div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.break-item strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.break-item span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.break-form {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--tint);
+}
+
+.break-add {
+  border: 1px dashed var(--line);
+  font-size: 14.5px;
+}
+
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.range-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.range-field input {
+  width: 62px;
+  font: inherit;
+  font-size: 15px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.range-word {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.window-row input[type='time'],
+.window-row input[type='date'] {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
 }
 
 .sheet-actions {

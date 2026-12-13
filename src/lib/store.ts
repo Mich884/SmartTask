@@ -12,16 +12,25 @@ import {
   slotOrder,
   slotStartHour,
   weekdayIndex,
+  weekPosition,
 } from './date'
 import { REPEAT_STEP, buildDayPlan, readHabits } from './plan'
+import { DEFAULT_BREAK_PLAN, cleanBreak, cleanBreakPlan } from './break'
 import { addStep, repeatStep } from './step'
 import { inWindow } from './window'
 import { deviceZone, nowIn } from './zone'
-import type { AppState, Task, TaskInput } from './types'
+import type { AppState, BreakPlan, FixedBreak, Task, TaskInput } from './types'
 
 const STORAGE_KEY = 'smarttask.v1'
 
-const EMPTY: AppState = { tasks: [], completions: [], dice: null, skips: [] }
+const EMPTY: AppState = {
+  tasks: [],
+  completions: [],
+  dice: null,
+  skips: [],
+  breaks: [],
+  breakPlan: DEFAULT_BREAK_PLAN,
+}
 
 /** Older tasks have no steps yet, so give them the plain repeat. */
 function upgrade(task: Task): Task {
@@ -44,6 +53,10 @@ export function loadState(): AppState {
       completions: Array.isArray(parsed.completions) ? parsed.completions : [],
       dice: parsed.dice ?? null,
       skips: Array.isArray(parsed.skips) ? parsed.skips : [],
+      breaks: Array.isArray(parsed.breaks)
+        ? parsed.breaks.map(cleanBreak).filter((offer): offer is FixedBreak => offer !== null)
+        : [],
+      breakPlan: cleanBreakPlan(parsed.breakPlan),
     }
   } catch {
     return EMPTY
@@ -62,10 +75,16 @@ export interface DayItem {
 /** True when the task belongs to this day, before any time of day is checked. */
 export function onDay(task: Task, day: string): boolean {
   if (task.showAt && day < task.showAt.day) return false
+  // A task may wait for chosen weekdays, for example only on work days.
+  if (task.repeat !== 'none' && task.days && task.days.length > 0) {
+    if (!task.days.includes(weekPosition(day))) return false
+  }
   // A dated task stays away until its season opens, then every day counts.
   if (task.window) return inWindow(task.window, task.repeat, day)
   if (task.repeat === 'daily') return true
   if (task.repeat === 'hourly' || task.repeat === 'halfHourly') return true
+  // A day choice already says when it comes back, so it replaces the day it was made.
+  if (task.days && task.days.length > 0) return true
   if (task.repeat === 'weekly') return weekdayIndex(task.createdDate) === weekdayIndex(day)
   if (task.repeat === 'monthly') return dayOfMonth(task.createdDate) === dayOfMonth(day)
   if (task.repeat === 'yearly') {
@@ -107,7 +126,12 @@ export function rollForward(state: AppState, today: string, minutesNow: number):
       at: task.showAt?.day === today ? task.showAt.minute : undefined,
     }))
   const diceId = state.dice?.week === week ? state.dice.taskId : undefined
-  const plan = buildDayPlan(items, diceId, readHabits(state.completions, state.tasks), minutesNow)
+  const plan = buildDayPlan(items, diceId, readHabits(state.completions, state.tasks), {
+    day: today,
+    breaks: state.breaks ?? [],
+    breakPlan: state.breakPlan,
+    notBefore: minutesNow,
+  })
 
   const finishes = new Map<string, number>()
   for (const block of plan) {
@@ -215,6 +239,7 @@ export function useSmartTask() {
         doneStep: input.doneStep,
         missStep: input.missStep,
         window: input.window,
+        days: input.days && input.days.length > 0 ? [...input.days].sort() : undefined,
         dueDate: nextDayForSlot(input.slot, createdParts.day, createdParts.hour),
         createdDate: createdParts.day,
         pushes: 0,
@@ -240,6 +265,7 @@ export function useSmartTask() {
               doneStep: input.doneStep,
               missStep: input.missStep,
               window: input.window,
+              days: input.days && input.days.length > 0 ? [...input.days].sort() : undefined,
               showAt: task.slot === input.slot ? task.showAt : undefined,
             }
           : task,
@@ -330,6 +356,11 @@ export function useSmartTask() {
     [zone],
   )
 
+  /** Keep the breaks and the way the app places its own breaks. */
+  const saveSettings = useCallback((breaks: FixedBreak[], breakPlan: BreakPlan) => {
+    setState((current) => ({ ...current, breaks, breakPlan: cleanBreakPlan(breakPlan) }))
+  }, [])
+
   const sendToToday = useCallback(
     (id: string) => {
       const target = nowIn(zone, new Date()).day
@@ -398,11 +429,14 @@ export function useSmartTask() {
     diceTask,
     diceDoneThisWeek,
     doneThisWeek,
+    breaks: state.breaks ?? [],
+    breakPlan: state.breakPlan ?? DEFAULT_BREAK_PLAN,
     tasksForDay,
     plansForDay,
     addTask,
     updateTask,
     deleteTask,
+    saveSettings,
     toggleDone,
     sendToTomorrow,
     sendToToday,

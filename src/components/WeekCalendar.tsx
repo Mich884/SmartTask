@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, dayNumber, formatWeekRange, shortWeekday, weekDays } from '../lib/date'
+import type { BreakBlock } from '../lib/break'
 import { clock, nextOnly } from '../lib/plan'
 import type { Block } from '../lib/plan'
 import type { Task } from '../lib/types'
@@ -18,10 +19,19 @@ interface Props {
   nowMinutes: number
   diceId?: string
   planForDay: (day: string) => Block[]
+  /** Breaks the user set, drawn behind the tasks. */
+  breaksForDay?: (day: string) => BreakBlock[]
   onOpen: (task: Task) => void
 }
 
-export default function WeekCalendar({ today, nowMinutes, diceId, planForDay, onOpen }: Props) {
+export default function WeekCalendar({
+  today,
+  nowMinutes,
+  diceId,
+  planForDay,
+  breaksForDay,
+  onOpen,
+}: Props) {
   const [offset, setOffset] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const days = useMemo(() => weekDays(addDays(today, offset * 7)), [today, offset])
@@ -87,6 +97,24 @@ export default function WeekCalendar({ today, nowMinutes, diceId, planForDay, on
               className={`cal-col ${day === today ? 'is-today' : ''}`}
               style={{ height: COLUMN_HEIGHT }}
             >
+              {(breaksForDay?.(day) ?? []).map((span, position) => {
+                // A break may start before the grid or run past it.
+                const end = Math.min(span.to, START_MINUTE + COLUMN_HEIGHT / PIXELS_PER_MINUTE)
+                const top = Math.max(0, (span.from - START_MINUTE) * PIXELS_PER_MINUTE)
+                const height = (end - Math.max(span.from, START_MINUTE)) * PIXELS_PER_MINUTE
+                if (height <= 0) return null
+                return (
+                  <div
+                    key={`fixed-${position}`}
+                    className="cal-fixed"
+                    style={{ top, height }}
+                    title={`${span.label}, ${clock(span.from)} to ${clock(span.to)}`}
+                  >
+                    <span>{span.label}</span>
+                  </div>
+                )
+              })}
+
               {plans[index].map((block, position) => {
                 // Long days can run past 22:00, so keep every block inside the grid.
                 const top = Math.min(
@@ -118,13 +146,14 @@ export default function WeekCalendar({ today, nowMinutes, diceId, planForDay, on
                     key={task.id}
                     className={`cal-block ${done ? 'is-done' : ''} ${
                       diceId === task.id ? 'is-dice' : ''
-                    } ${compact ? 'is-compact' : ''}`}
+                    } ${block.suggested ? 'is-suggested' : ''} ${compact ? 'is-compact' : ''}`}
                     style={{ top, height }}
                     onClick={() => onOpen(task)}
                   >
                     {compact ? (
                       <span className="cal-block-title">
                         {diceId === task.id && '⚄ '}
+                        {block.suggested && '◆ '}
                         {task.title}
                       </span>
                     ) : (
@@ -133,7 +162,10 @@ export default function WeekCalendar({ today, nowMinutes, diceId, planForDay, on
                           {clock(block.start)}
                           {diceId === task.id && ' ⚄'}
                         </span>
-                        <span className="cal-block-title">{task.title}</span>
+                        <span className="cal-block-title">
+                          {block.suggested && '◆ '}
+                          {task.title}
+                        </span>
                       </>
                     )}
                   </button>

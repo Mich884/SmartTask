@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { Slot } from './lib/date'
 import { formatDay, relativeDay, SLOTS, SLOT_LABEL } from './lib/date'
 import { downloadBackup, parseBackup } from './lib/backup'
+import { breakBlocks } from './lib/break'
 import { buildDayPlan, clock, readHabits } from './lib/plan'
 import type { TaskBlock } from './lib/plan'
 import type { DayItem } from './lib/store'
 import { useSmartTask } from './lib/store'
 import type { AppState, Repeat, Task, TaskInput } from './lib/types'
+import SettingsSheet from './components/SettingsSheet'
 import TaskSheet from './components/TaskSheet'
 import WeekCalendar from './components/WeekCalendar'
 
@@ -34,6 +36,7 @@ export default function App() {
     localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'slots',
   )
   const [openSlot, setOpenSlot] = useState<Slot | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   useEffect(() => {
     localStorage.setItem(VIEW_KEY, view)
@@ -52,7 +55,12 @@ export default function App() {
 
   const items = app.tasksForDay(app.today)
   const habits = readHabits(app.completions, app.tasks)
-  const plan = buildDayPlan(items, app.diceTask?.id, habits, app.minutesNow)
+  const plan = buildDayPlan(items, app.diceTask?.id, habits, {
+    day: app.today,
+    breaks: app.breaks,
+    breakPlan: app.breakPlan,
+    notBefore: app.minutesNow,
+  })
   const done = items.filter((item) => item.done).length
   const moved = items.filter((item) => !item.done && item.task.pushes > 0).length
   const percent = items.length === 0 ? 0 : Math.round((done / items.length) * 100)
@@ -76,6 +84,9 @@ export default function App() {
           <h1>{formatDay(app.today)}</h1>
         </div>
         <div className="topbar-side">
+          <button className="week-badge" onClick={() => setSettingsOpen(true)}>
+            Settings
+          </button>
           <div className="week-badge" title="Week number">
             {app.week.split('-W')[1] ? `Week ${Number(app.week.split('-W')[1])}` : ''}
           </div>
@@ -204,6 +215,7 @@ export default function App() {
                                 time={clock(block.start)}
                                 isNext={nextTask?.item.task.id === block.item.task.id}
                                 isDice={app.diceTask?.id === block.item.task.id}
+                                isSuggested={block.suggested === true}
                                 onToggle={() => app.toggleDone(block.item.task.id, app.today)}
                                 onOpen={() => setSheet({ task: block.item.task })}
                                 onLater={
@@ -228,15 +240,16 @@ export default function App() {
                   // Past days and past hours stay off the week, so the calendar
                   // only shows work that can still be done.
                   if (day < app.today) return []
-                  const blocks = buildDayPlan(
-                    app.tasksForDay(day),
-                    app.diceTask?.id,
-                    habits,
-                    day === app.today ? app.minutesNow : undefined,
-                  )
+                  const blocks = buildDayPlan(app.tasksForDay(day), app.diceTask?.id, habits, {
+                    day,
+                    breaks: app.breaks,
+                    breakPlan: app.breakPlan,
+                    notBefore: day === app.today ? app.minutesNow : undefined,
+                  })
                   if (day > app.today) return blocks
                   return blocks.filter((block) => block.start + block.minutes > app.minutesNow)
                 }}
+                breaksForDay={(day) => (day < app.today ? [] : breakBlocks(app.breaks, day))}
                 onOpen={(task) => setSheet({ task })}
               />
             )}
@@ -255,6 +268,8 @@ export default function App() {
                 completions: app.completions,
                 dice: app.dice,
                 skips: app.skips,
+                breaks: app.breaks,
+                breakPlan: app.breakPlan,
               })
             }
             onLoadCopy={app.replaceState}
@@ -283,6 +298,16 @@ export default function App() {
           onClose={() => setSheet(null)}
         />
       )}
+
+      {settingsOpen && (
+        <SettingsSheet
+          breaks={app.breaks}
+          breakPlan={app.breakPlan}
+          habits={habits}
+          onSave={app.saveSettings}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
     </div>
   )
 }
@@ -292,15 +317,20 @@ interface RowProps {
   time: string
   isNext: boolean
   isDice: boolean
+  isSuggested: boolean
   onToggle: () => void
   onOpen: () => void
   onLater?: () => void
 }
 
-function TaskRow({ item, time, isNext, isDice, onToggle, onOpen, onLater }: RowProps) {
+function TaskRow({ item, time, isNext, isDice, isSuggested, onToggle, onOpen, onLater }: RowProps) {
   const { task, done } = item
   return (
-    <li className={`row ${done ? 'is-done' : ''} ${isNext ? 'is-next' : ''}`}>
+    <li
+      className={`row ${done ? 'is-done' : ''} ${isNext ? 'is-next' : ''} ${
+        isSuggested ? 'is-suggested' : ''
+      }`}
+    >
       <button
         className={`check ${done ? 'is-done' : ''}`}
         aria-label={done ? 'Mark as not done' : 'Mark as done'}
@@ -321,6 +351,7 @@ function TaskRow({ item, time, isNext, isDice, onToggle, onOpen, onLater }: RowP
             item.count > 0 &&
             ` · ${item.count} done`}
           {task.pushes > 0 && ` · moved ${task.pushes}×`}
+          {isSuggested && ' · Suggested'}
         </span>
       </button>
       {onLater && (
