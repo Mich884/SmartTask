@@ -906,6 +906,95 @@ button {
   color: var(--ink);
 }
 
+.field-hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.push-custom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-row input {
+  width: 88px;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.step-row select {
+  flex: 1;
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.step-row input:focus,
+.step-row select:focus {
+  outline: 2px solid var(--sage);
+  outline-offset: 1px;
+}
+
+.window-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.window-row select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.window-row select:focus {
+  outline: 2px solid var(--sage);
+  outline-offset: 1px;
+}
+
+.window-to {
+  font-size: 13px;
+  color: var(--soft);
+}
+
+.push-custom input {
+  width: 84px;
+  font: inherit;
+  font-size: 16px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
 .field textarea {
   resize: vertical;
   min-height: 76px;
@@ -961,9 +1050,13 @@ button {
 }
 
 .sheet-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 6px;
+  padding: 10px 0 2px;
+  background: var(--card);
 }

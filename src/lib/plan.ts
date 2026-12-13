@@ -1,6 +1,9 @@
 import { SLOTS, slotStartHour, type Slot } from './date'
 import type { DayItem } from './store'
-import type { Completion, Task } from './types'
+import type { Completion, Repeat, Task } from './types'
+
+/** Minutes between two instances of a repeat that comes back within the day. */
+export const REPEAT_STEP: Partial<Record<Repeat, number>> = { hourly: 60, halfHourly: 30 }
 
 /** What the app has learned about the user from done marks and moved tasks. */
 export interface Habits {
@@ -82,6 +85,8 @@ export function buildDayPlan(
   items: DayItem[],
   diceId: string | undefined,
   habits: Habits | undefined,
+  /** For today: no instance may start before this minute of the day. */
+  notBefore?: number,
 ): Block[] {
   const planned = items.reduce((sum, item) => sum + item.task.minutes, 0)
   const restAfterLong = habits && habits.averagePushes >= 1.5 ? 15 : 10
@@ -100,8 +105,15 @@ export function buildDayPlan(
     let minute = Math.max(cursor, slotStartHour(slot) * 60)
     for (const [index, item] of slotItems.entries()) {
       const minutes = Math.max(item.task.minutes, 5)
-      blocks.push({ kind: 'task', item, slot, start: minute, minutes })
-      minute += minutes
+      // An hourly task keeps its own place on the clock, one instance at a time.
+      const step = REPEAT_STEP[item.task.repeat]
+      const start =
+        item.at ??
+        (step
+          ? Math.max(minute, slotStartHour(slot) * 60 + item.count * step, notBefore ?? 0)
+          : minute)
+      blocks.push({ kind: 'task', item, slot, start, minutes })
+      minute = start + minutes
       sinceRest += 1
 
       const last = index === slotItems.length - 1

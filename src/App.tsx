@@ -6,13 +6,21 @@ import { buildDayPlan, clock, readHabits } from './lib/plan'
 import type { TaskBlock } from './lib/plan'
 import type { DayItem } from './lib/store'
 import { useSmartTask } from './lib/store'
-import type { AppState, Task, TaskInput } from './lib/types'
+import type { AppState, Repeat, Task, TaskInput } from './lib/types'
 import TaskSheet from './components/TaskSheet'
 import WeekCalendar from './components/WeekCalendar'
 
 const VIEW_KEY = 'smarttask.view'
 
-const REPEAT_LABEL = { none: 'One time', daily: 'Every day', weekly: 'Every week' } as const
+const REPEAT_LABEL: Record<Repeat, string> = {
+  none: 'One time',
+  halfHourly: 'Every half hour',
+  hourly: 'Every hour',
+  daily: 'Every day',
+  weekly: 'Every week',
+  monthly: 'Every month',
+  yearly: 'Every year',
+}
 
 function count(amount: number, word: string): string {
   return `${amount} ${word}${amount === 1 ? '' : 's'}`
@@ -44,7 +52,7 @@ export default function App() {
 
   const items = app.tasksForDay(app.today)
   const habits = readHabits(app.completions, app.tasks)
-  const plan = buildDayPlan(items, app.diceTask?.id, habits)
+  const plan = buildDayPlan(items, app.diceTask?.id, habits, app.minutesNow)
   const done = items.filter((item) => item.done).length
   const moved = items.filter((item) => !item.done && item.task.pushes > 0).length
   const percent = items.length === 0 ? 0 : Math.round((done / items.length) * 100)
@@ -220,7 +228,12 @@ export default function App() {
                   // Past days and past hours stay off the week, so the calendar
                   // only shows work that can still be done.
                   if (day < app.today) return []
-                  const blocks = buildDayPlan(app.tasksForDay(day), app.diceTask?.id, habits)
+                  const blocks = buildDayPlan(
+                    app.tasksForDay(day),
+                    app.diceTask?.id,
+                    habits,
+                    day === app.today ? app.minutesNow : undefined,
+                  )
                   if (day > app.today) return blocks
                   return blocks.filter((block) => block.start + block.minutes > app.minutesNow)
                 }}
@@ -304,6 +317,9 @@ function TaskRow({ item, time, isNext, isDice, onToggle, onOpen, onLater }: RowP
         <span className="row-meta">
           {time} · {task.minutes} min
           {task.repeat !== 'none' && ` · ${REPEAT_LABEL[task.repeat]}`}
+          {(task.repeat === 'hourly' || task.repeat === 'halfHourly') &&
+            item.count > 0 &&
+            ` · ${item.count} done`}
           {task.pushes > 0 && ` · moved ${task.pushes}×`}
         </span>
       </button>
@@ -355,8 +371,12 @@ function TasksView({
     setPending(next)
   }
   const groups = [
+    { repeat: 'halfHourly', label: 'Every half hour' },
+    { repeat: 'hourly', label: 'Every hour' },
     { repeat: 'daily', label: 'Every day' },
     { repeat: 'weekly', label: 'Every week' },
+    { repeat: 'monthly', label: 'Every month' },
+    { repeat: 'yearly', label: 'Every year' },
     { repeat: 'none', label: 'One time' },
   ] as const
 

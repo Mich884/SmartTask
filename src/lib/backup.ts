@@ -1,5 +1,40 @@
 import { dayKey } from './date'
-import type { AppState, Completion, DicePick, Skip, Task } from './types'
+import { repeatStep } from './step'
+import { cleanWindow } from './window'
+import type {
+  AppState,
+  Completion,
+  DicePick,
+  Repeat,
+  Skip,
+  Step,
+  StepUnit,
+  Task,
+  Window,
+} from './types'
+
+const UNITS: StepUnit[] = ['minute', 'hour', 'day', 'week', 'month']
+
+function cleanStep(raw: unknown, fallback: Step): Step {
+  if (!raw || typeof raw !== 'object') return fallback
+  const value = raw as Record<string, unknown>
+  const amount = typeof value.amount === 'number' ? Math.round(value.amount) : fallback.amount
+  const unit =
+    typeof value.unit === 'string' && UNITS.includes(value.unit as StepUnit)
+      ? (value.unit as StepUnit)
+      : fallback.unit
+  return { amount: Math.min(99, Math.max(1, amount)), unit }
+}
+
+function cleanDates(raw: unknown, repeat: Repeat): Window | undefined {
+  if (repeat === 'none' || !raw || typeof raw !== 'object') return undefined
+  const value = raw as Record<string, unknown>
+  if (typeof value.from !== 'number' || typeof value.to !== 'number') return undefined
+  if (!Number.isFinite(value.from) || !Number.isFinite(value.to)) return undefined
+  return cleanWindow({ from: value.from, to: value.to }, repeat)
+}
+
+const REPEATS = ['none', 'halfHourly', 'hourly', 'daily', 'weekly', 'monthly', 'yearly']
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -15,13 +50,23 @@ function cleanTask(raw: unknown, today: string): Task | null {
   if (!title) return null
 
   const slot = value.slot === 'afternoon' ? 'afternoon' : value.slot === 'evening' ? 'evening' : 'morning'
-  const repeat = value.repeat === 'daily' ? 'daily' : value.repeat === 'weekly' ? 'weekly' : 'none'
+  const repeat: Repeat =
+    typeof value.repeat === 'string' && REPEATS.includes(value.repeat)
+      ? (value.repeat as Repeat)
+      : 'none'
   const minutes =
     typeof value.minutes === 'number' && value.minutes > 0 ? Math.round(value.minutes) : 15
   const dueDate = text(value.dueDate)
   const createdDate = text(value.createdDate)
   const createdAt = text(value.createdAt)
   const description = text(value.description)
+  const base = repeatStep(repeat)
+  const showAtValue =
+    value.showAt && typeof value.showAt === 'object'
+      ? (value.showAt as Record<string, unknown>)
+      : null
+  const showAtDay = showAtValue ? text(showAtValue.day) : ''
+  const showAtMinute = showAtValue && typeof showAtValue.minute === 'number' ? showAtValue.minute : 0
 
   return {
     id: text(value.id) || crypto.randomUUID(),
@@ -33,6 +78,12 @@ function cleanTask(raw: unknown, today: string): Task | null {
     dueDate: DATE.test(dueDate) ? dueDate : today,
     createdDate: DATE.test(createdDate) ? createdDate : today,
     pushes: typeof value.pushes === 'number' && value.pushes > 0 ? Math.round(value.pushes) : 0,
+    doneStep: cleanStep(value.doneStep, base),
+    missStep: cleanStep(value.missStep, base),
+    window: cleanDates(value.window, repeat),
+    showAt: DATE.test(showAtDay)
+      ? { day: showAtDay, minute: Math.min(24 * 60 - 1, Math.max(0, Math.round(showAtMinute))) }
+      : undefined,
     createdAt: createdAt || new Date().toISOString(),
   }
 }

@@ -33,6 +33,29 @@ export function addDays(key: string, amount: number): string {
   return dayKey(date)
 }
 
+/** Add whole months. A 31st in a short month becomes its last day. */
+export function addMonths(key: string, months: number): string {
+  const date = parseDay(key)
+  const wanted = date.getDate()
+  date.setDate(1)
+  date.setMonth(date.getMonth() + months)
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  date.setDate(Math.min(wanted, lastDay))
+  return dayKey(date)
+}
+
+export function addYears(key: string, years: number): string {
+  return addMonths(key, years * 12)
+}
+
+export function dayOfMonth(key: string): number {
+  return parseDay(key).getDate()
+}
+
+export function monthOf(key: string): number {
+  return parseDay(key).getMonth()
+}
+
 export function weekdayIndex(key: string): number {
   return parseDay(key).getDay()
 }
