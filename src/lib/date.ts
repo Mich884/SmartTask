@@ -97,9 +97,16 @@ export function slotStartHour(slot: Slot): number {
   return 17
 }
 
-/** True when the slot window of that slot is already in the past for this date. */
-export function hasSlotPassed(slot: Slot, now: Date): boolean {
-  return now.getHours() >= slotEndHour(slot)
+/** True when the slot window of that slot is already in the past for this hour. */
+export function hasSlotPassed(slot: Slot, hour: number): boolean {
+  return hour >= slotEndHour(slot)
+}
+
+/** The time slot that holds this hour of the day. Night counts as evening. */
+export function slotForHour(hour: number): Slot {
+  if (hour >= 12 && hour < 17) return 'afternoon'
+  if (hour >= 17 || hour < 5) return 'evening'
+  return 'morning'
 }
 
 export function slotOrder(slot: Slot): number {

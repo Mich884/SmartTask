@@ -1,5 +1,5 @@
 import { dayKey } from './date'
-import type { AppState, Completion, DicePick, Task } from './types'
+import type { AppState, Completion, DicePick, Skip, Task } from './types'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -35,6 +35,15 @@ function cleanTask(raw: unknown, today: string): Task | null {
     pushes: typeof value.pushes === 'number' && value.pushes > 0 ? Math.round(value.pushes) : 0,
     createdAt: createdAt || new Date().toISOString(),
   }
+}
+
+function cleanSkip(raw: unknown): Skip | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Record<string, unknown>
+  const taskId = text(value.taskId)
+  const day = text(value.day)
+  if (!taskId || !DATE.test(day)) return null
+  return { taskId, day }
 }
 
 function cleanCompletion(raw: unknown): Completion | null {
@@ -78,7 +87,13 @@ export function parseBackup(raw: string): AppState | null {
   const dice: DicePick | null =
     diceWeek && diceTaskId && kept.has(diceTaskId) ? { week: diceWeek, taskId: diceTaskId } : null
 
-  return { tasks, completions, dice }
+  const skips = Array.isArray(value.skips)
+    ? value.skips
+        .map(cleanSkip)
+        .filter((skip): skip is Skip => skip !== null && kept.has(skip.taskId))
+    : []
+
+  return { tasks, completions, dice, skips }
 }
 
 /** Save the whole list to a file in the downloads folder. Returns the file name. */
@@ -90,6 +105,7 @@ export function downloadBackup(state: AppState): string {
     tasks: state.tasks,
     completions: state.completions,
     dice: state.dice,
+    skips: state.skips ?? [],
   }
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)

@@ -15,12 +15,13 @@ const START_MINUTE = START_HOUR * 60
 
 interface Props {
   today: string
+  nowMinutes: number
   diceId?: string
   planForDay: (day: string) => Block[]
   onOpen: (task: Task) => void
 }
 
-export default function WeekCalendar({ today, diceId, planForDay, onOpen }: Props) {
+export default function WeekCalendar({ today, nowMinutes, diceId, planForDay, onOpen }: Props) {
   const [offset, setOffset] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const days = useMemo(() => weekDays(addDays(today, offset * 7)), [today, offset])
@@ -137,6 +138,16 @@ export default function WeekCalendar({ today, diceId, planForDay, onOpen }: Prop
                   </button>
                 )
               })}
+
+              {day === today &&
+                nowMinutes >= START_MINUTE &&
+                nowMinutes <= START_MINUTE + COLUMN_HEIGHT / PIXELS_PER_MINUTE && (
+                  <div
+                    className="cal-now"
+                    style={{ top: (nowMinutes - START_MINUTE) * PIXELS_PER_MINUTE }}
+                    aria-hidden="true"
+                  />
+                )}
             </div>
           ))}
         </div>

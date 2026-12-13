@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   addDays,
   dayInWeek,
-  dayKey,
   hasSlotPassed,
   isoWeekKey,
+  parseDay,
+  slotForHour,
   slotOrder,
   weekdayIndex,
 } from './date'
-import type { AppState, Task, TaskInput } from './types'
+import { buildDayPlan, readHabits } from './plan'
+import { deviceZone, nowIn } from './zone'
+import type { AppState, Skip, Task, TaskInput } from './types'
 
 const STORAGE_KEY = 'smarttask.v1'
 
@@ -23,34 +26,82 @@ export function loadState(): AppState {
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
       completions: Array.isArray(parsed.completions) ? parsed.completions : [],
       dice: parsed.dice ?? null,
+      skips: Array.isArray(parsed.skips) ? parsed.skips : [],
     }
   } catch {
     return EMPTY
   }
 }
 
-/**
- * The heart of the app: a task never stays behind.
- * A one time task that missed its day moves to the next open
- * day and time slot, and counts how often it moved.
- */
-export function rollForward(state: AppState, now: Date): AppState {
-  const today = dayKey(now)
-  let changed = false
-
-  const tasks = state.tasks.map((task) => {
-    if (task.repeat !== 'none' || task.dueDate >= today) return task
-    changed = true
-    const target = hasSlotPassed(task.slot, now) ? addDays(today, 1) : today
-    return { ...task, dueDate: target, pushes: task.pushes + 1 }
-  })
-
-  return changed ? { ...state, tasks } : state
+function onDay(task: Task, day: string): boolean {
+  if (task.repeat === 'daily') return true
+  if (task.repeat === 'weekly') return weekdayIndex(task.createdDate) === weekdayIndex(day)
+  return task.dueDate === day
 }
 
-function nextDayForSlot(slot: Task['slot'], now: Date): string {
-  const today = dayKey(now)
-  return hasSlotPassed(slot, now) ? addDays(today, 1) : today
+/**
+ * The heart of the app: a task never stays behind.
+ * A one time task that missed its day moves to the next open day. A task
+ * whose planned hour and minutes are gone today moves to tomorrow, so no
+ * slot ever shows work that is already in the past.
+ */
+export function rollForward(state: AppState, today: string, minutesNow: number): AppState {
+  const hour = Math.floor(minutesNow / 60)
+  const week = isoWeekKey(parseDay(today))
+  const skips = state.skips ?? []
+  const keptSkips = skips.filter((skip) => skip.day >= today)
+  const newSkips: Skip[] = []
+  const done = (taskId: string) =>
+    state.completions.some((entry) => entry.taskId === taskId && entry.day === today)
+  const skipped = (taskId: string) =>
+    keptSkips.some((skip) => skip.taskId === taskId && skip.day === today) ||
+    newSkips.some((skip) => skip.taskId === taskId)
+
+  const items: DayItem[] = state.tasks
+    .filter((task) => onDay(task, today) && !skipped(task.id))
+    .map((task) => ({ task, done: done(task.id) }))
+  const diceId = state.dice?.week === week ? state.dice.taskId : undefined
+  const plan = buildDayPlan(items, diceId, readHabits(state.completions, state.tasks))
+
+  const finishes = new Map<string, number>()
+  for (const block of plan) {
+    if (block.kind === 'task') finishes.set(block.item.task.id, block.start + block.minutes)
+  }
+
+  let changed = keptSkips.length !== skips.length
+  const tasks = state.tasks.map((task) => {
+    // A repeat cannot move its day, so the whole part of the day has to pass
+    // before its instance is pushed past today.
+    if (task.repeat !== 'none') {
+      if (!onDay(task, today) || done(task.id) || skipped(task.id)) return task
+      if (!hasSlotPassed(task.slot, hour)) return task
+      changed = true
+      newSkips.push({ taskId: task.id, day: today })
+      return { ...task, pushes: task.pushes + 1 }
+    }
+
+    if (task.dueDate < today) {
+      changed = true
+      const target = hasSlotPassed(task.slot, hour) ? addDays(today, 1) : today
+      return { ...task, dueDate: target, pushes: task.pushes + 1 }
+    }
+
+    if (task.dueDate !== today || done(task.id)) return task
+
+    const finish = finishes.get(task.id)
+    const past = finish === undefined ? hasSlotPassed(task.slot, hour) : finish <= minutesNow
+    if (!past) return task
+
+    changed = true
+    return { ...task, dueDate: addDays(today, 1), pushes: task.pushes + 1 }
+  })
+
+  if (!changed) return state
+  return { ...state, tasks, skips: [...keptSkips, ...newSkips] }
+}
+
+function nextDayForSlot(slot: Task['slot'], today: string, hour: number): string {
+  return hasSlotPassed(slot, hour) ? addDays(today, 1) : today
 }
 
 export interface DayItem {
@@ -59,11 +110,16 @@ export interface DayItem {
 }
 
 export function useSmartTask() {
+  const zone = useMemo(() => deviceZone(), [])
   const [now, setNow] = useState(() => new Date())
-  const [state, setState] = useState<AppState>(() => rollForward(loadState(), new Date()))
+  const parts = nowIn(zone, now)
+  const today = parts.day
+  const week = isoWeekKey(parseDay(today))
 
-  const today = dayKey(now)
-  const week = isoWeekKey(now)
+  const [state, setState] = useState<AppState>(() => {
+    const start = nowIn(zone, new Date())
+    return rollForward(loadState(), start.day, start.hour * 60 + start.minute)
+  })
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
@@ -74,9 +130,10 @@ export function useSmartTask() {
     return () => clearInterval(timer)
   }, [])
 
+  // Runs again when a task's own time passes, so nothing past stays on view.
   useEffect(() => {
-    setState((current) => rollForward(current, new Date()))
-  }, [today])
+    setState((current) => rollForward(current, today, parts.hour * 60 + parts.minute))
+  }, [today, parts.hour, parts.minute])
 
   // Pick one task at random each week. It gets extra attention for that week.
   useEffect(() => {
@@ -91,8 +148,10 @@ export function useSmartTask() {
     setState((current) => ({ ...current, dice: { week, taskId: pick.id } }))
   }, [state.tasks, state.dice, week])
 
-  const addTask = useCallback((input: TaskInput) => {
+  const addTask = useCallback(
+    (input: TaskInput) => {
     const created = new Date()
+    const createdParts = nowIn(zone, created)
     const task: Task = {
       id: crypto.randomUUID(),
       title: input.title.trim(),
@@ -100,13 +159,15 @@ export function useSmartTask() {
       minutes: input.minutes,
       slot: input.slot,
       repeat: input.repeat,
-      dueDate: nextDayForSlot(input.slot, created),
-      createdDate: dayKey(created),
+      dueDate: nextDayForSlot(input.slot, createdParts.day, createdParts.hour),
+      createdDate: createdParts.day,
       pushes: 0,
       createdAt: created.toISOString(),
     }
     setState((current) => ({ ...current, tasks: [...current.tasks, task] }))
-  }, [])
+    },
+    [zone],
+  )
 
   const updateTask = useCallback((id: string, input: TaskInput) => {
     setState((current) => ({
@@ -132,6 +193,7 @@ export function useSmartTask() {
       tasks: current.tasks.filter((task) => task.id !== id),
       completions: current.completions.filter((entry) => entry.taskId !== id),
       dice: current.dice?.taskId === id ? null : current.dice,
+      skips: (current.skips ?? []).filter((skip) => skip.taskId !== id),
     }))
   }, [])
 
@@ -158,26 +220,33 @@ export function useSmartTask() {
   }, [])
 
   /** Put a whole backup in place of the current list. */
-  const replaceState = useCallback((next: AppState) => {
-    setState(rollForward(next, new Date()))
-  }, [])
+  const replaceState = useCallback(
+    (next: AppState) => {
+      const current = nowIn(zone, new Date())
+      setState(rollForward(next, current.day, current.hour * 60 + current.minute))
+    },
+    [zone],
+  )
 
-  const sendToToday = useCallback((id: string) => {
-    const target = dayKey(new Date())
-    setState((current) => ({
-      ...current,
-      tasks: current.tasks.map((task) => (task.id === id ? { ...task, dueDate: target } : task)),
-    }))
-  }, [])
+  const sendToToday = useCallback(
+    (id: string) => {
+      const target = nowIn(zone, new Date()).day
+      setState((current) => ({
+        ...current,
+        tasks: current.tasks.map((task) => (task.id === id ? { ...task, dueDate: target } : task)),
+      }))
+    },
+    [zone],
+  )
 
   const tasksForDay = useCallback(
     (day: string): DayItem[] =>
       state.tasks
-        .filter((task) => {
-          if (task.repeat === 'daily') return true
-          if (task.repeat === 'weekly') return weekdayIndex(task.createdDate) === weekdayIndex(day)
-          return task.dueDate === day
-        })
+        .filter((task) => onDay(task, day))
+        .filter(
+          (task) =>
+            !(state.skips ?? []).some((skip) => skip.taskId === task.id && skip.day === day),
+        )
         .sort(
           (a, b) => slotOrder(a.slot) - slotOrder(b.slot) || a.createdAt.localeCompare(b.createdAt),
         )
@@ -185,19 +254,19 @@ export function useSmartTask() {
           task,
           done: state.completions.some((entry) => entry.taskId === task.id && entry.day === day),
         })),
-    [state.tasks, state.completions],
+    [state.tasks, state.completions, state.skips],
   )
 
   const plansForDay = useCallback(
     (day: string): Task[] =>
       state.tasks
-        .filter((task) => {
-          if (task.repeat === 'daily') return true
-          if (task.repeat === 'weekly') return weekdayIndex(task.createdDate) === weekdayIndex(day)
-          return task.dueDate === day
-        })
+        .filter((task) => onDay(task, day))
+        .filter(
+          (task) =>
+            !(state.skips ?? []).some((skip) => skip.taskId === task.id && skip.day === day),
+        )
         .sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot)),
-    [state.tasks],
+    [state.tasks, state.skips],
   )
 
   const diceTask = state.tasks.find(
@@ -214,9 +283,14 @@ export function useSmartTask() {
     now,
     today,
     week,
+    zone,
+    zoneLabel: parts.zoneLabel,
+    minutesNow: parts.hour * 60 + parts.minute,
+    period: slotForHour(parts.hour),
     tasks: state.tasks,
     completions: state.completions,
     dice: state.dice,
+    skips: state.skips ?? [],
     diceTask,
     diceDoneThisWeek,
     doneThisWeek,

@@ -27,6 +27,12 @@ export interface Completion {
   day: string
 }
 
+/** A repeat task that does not happen on this day, because its time went. */
+export interface Skip {
+  taskId: string
+  day: string
+}
+
 export interface DicePick {
   week: string
   taskId: string
@@ -36,6 +42,8 @@ export interface AppState {
   tasks: Task[]
   completions: Completion[]
   dice: DicePick | null
+  /** Days a repeat task was pushed past. */
+  skips?: Skip[]
 }
 
 export interface TaskInput {

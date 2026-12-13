@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Slot } from './lib/date'
 import { formatDay, relativeDay, SLOTS, SLOT_LABEL } from './lib/date'
 import { downloadBackup, parseBackup } from './lib/backup'
 import { buildDayPlan, clock, readHabits } from './lib/plan'
@@ -24,10 +25,22 @@ export default function App() {
   const [view, setView] = useState<'slots' | 'calendar'>(() =>
     localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'slots',
   )
+  const [openSlot, setOpenSlot] = useState<Slot | null>(null)
 
   useEffect(() => {
     localStorage.setItem(VIEW_KEY, view)
   }, [view])
+
+  // One calm set of colours for each part of the day. Opening a part of the
+  // day shows its colours, so the change is easy to see.
+  const themePeriod = view === 'slots' ? (openSlot ?? app.period) : app.period
+
+  useEffect(() => {
+    document.documentElement.dataset.period = themePeriod
+    const meta = document.querySelector('meta[name="theme-color"]')
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+    if (meta && background) meta.setAttribute('content', background)
+  }, [themePeriod])
 
   const items = app.tasksForDay(app.today)
   const habits = readHabits(app.completions, app.tasks)
@@ -54,8 +67,13 @@ export default function App() {
           <p className="eyebrow">SmartTask</p>
           <h1>{formatDay(app.today)}</h1>
         </div>
-        <div className="week-badge" title="Week number">
-          {app.week.split('-W')[1] ? `Week ${Number(app.week.split('-W')[1])}` : ''}
+        <div className="topbar-side">
+          <div className="week-badge" title="Week number">
+            {app.week.split('-W')[1] ? `Week ${Number(app.week.split('-W')[1])}` : ''}
+          </div>
+          <p className="clock">
+            {clock(app.minutesNow)} · {app.zoneLabel}
+          </p>
         </div>
       </header>
 
@@ -132,53 +150,80 @@ export default function App() {
 
             {view === 'slots' ? (
               SLOTS.map((slot) => {
+                const isOpen = (openSlot ?? app.period) === slot
+                const isNow = app.period === slot
                 const slotBlocks = plan.filter((block) => block.slot === slot)
                 const slotTasks = slotBlocks.filter((block): block is TaskBlock => block.kind === 'task')
+                const nextTask = slotTasks.find((block) => !block.item.done)
                 return (
-                  <section className="slot" key={slot}>
-                    <div className="slot-head">
-                      <h2>{SLOT_LABEL[slot]}</h2>
+                  <section
+                    className={`slot ${isOpen ? 'is-open' : 'is-closed'} ${
+                      isNow ? 'is-now' : ''
+                    }`}
+                    key={slot}
+                  >
+                    <button
+                      className="slot-head"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenSlot(isOpen ? null : slot)}
+                    >
+                      <span className="slot-name">{SLOT_LABEL[slot]}</span>
+                      {isNow && <span className="slot-now">now</span>}
+                      {!isOpen && nextTask && (
+                        <span className="slot-peek">{nextTask.item.task.title}</span>
+                      )}
                       <span className="slot-count">
                         {slotTasks.filter((block) => block.item.done).length}/{slotTasks.length}
                       </span>
-                    </div>
-                    {slotBlocks.length === 0 ? (
-                      <p className="slot-empty">Free</p>
-                    ) : (
-                      <ul className="rows">
-                        {slotBlocks.map((block) =>
-                          block.kind === 'rest' ? (
-                            <li className="rest-row" key={`rest-${block.start}`}>
-                              {block.label} · {block.minutes} min
-                            </li>
-                          ) : (
-                            <TaskRow
-                              key={block.item.task.id}
-                              item={block.item}
-                              time={clock(block.start)}
-                              isDice={app.diceTask?.id === block.item.task.id}
-                              onToggle={() => app.toggleDone(block.item.task.id, app.today)}
-                              onOpen={() => setSheet({ task: block.item.task })}
-                              onLater={
-                                block.item.task.repeat === 'none'
-                                  ? () => app.sendToTomorrow(block.item.task.id, app.today)
-                                  : undefined
-                              }
-                            />
-                          ),
-                        )}
-                      </ul>
-                    )}
+                      <span className="slot-caret" aria-hidden="true">
+                        {isOpen ? '–' : '+'}
+                      </span>
+                    </button>
+                    {isOpen &&
+                      (slotBlocks.length === 0 ? (
+                        <p className="slot-empty">Free</p>
+                      ) : (
+                        <ul className="rows">
+                          {slotBlocks.map((block) =>
+                            block.kind === 'rest' ? (
+                              <li className="rest-row" key={`rest-${block.start}`}>
+                                {block.label} · {block.minutes} min
+                              </li>
+                            ) : (
+                              <TaskRow
+                                key={block.item.task.id}
+                                item={block.item}
+                                time={clock(block.start)}
+                                isNext={nextTask?.item.task.id === block.item.task.id}
+                                isDice={app.diceTask?.id === block.item.task.id}
+                                onToggle={() => app.toggleDone(block.item.task.id, app.today)}
+                                onOpen={() => setSheet({ task: block.item.task })}
+                                onLater={
+                                  block.item.task.repeat === 'none'
+                                    ? () => app.sendToTomorrow(block.item.task.id, app.today)
+                                    : undefined
+                                }
+                              />
+                            ),
+                          )}
+                        </ul>
+                      ))}
                   </section>
                 )
               })
             ) : (
               <WeekCalendar
                 today={app.today}
+                nowMinutes={app.minutesNow}
                 diceId={app.diceTask?.id}
-                planForDay={(day) =>
-                  buildDayPlan(app.tasksForDay(day), app.diceTask?.id, habits)
-                }
+                planForDay={(day) => {
+                  // Past days and past hours stay off the week, so the calendar
+                  // only shows work that can still be done.
+                  if (day < app.today) return []
+                  const blocks = buildDayPlan(app.tasksForDay(day), app.diceTask?.id, habits)
+                  if (day > app.today) return blocks
+                  return blocks.filter((block) => block.start + block.minutes > app.minutesNow)
+                }}
                 onOpen={(task) => setSheet({ task })}
               />
             )}
@@ -196,6 +241,7 @@ export default function App() {
                 tasks: app.tasks,
                 completions: app.completions,
                 dice: app.dice,
+                skips: app.skips,
               })
             }
             onLoadCopy={app.replaceState}
@@ -231,16 +277,17 @@ export default function App() {
 interface RowProps {
   item: DayItem
   time: string
+  isNext: boolean
   isDice: boolean
   onToggle: () => void
   onOpen: () => void
   onLater?: () => void
 }
 
-function TaskRow({ item, time, isDice, onToggle, onOpen, onLater }: RowProps) {
+function TaskRow({ item, time, isNext, isDice, onToggle, onOpen, onLater }: RowProps) {
   const { task, done } = item
   return (
-    <li className={`row ${done ? 'is-done' : ''}`}>
+    <li className={`row ${done ? 'is-done' : ''} ${isNext ? 'is-next' : ''}`}>
       <button
         className={`check ${done ? 'is-done' : ''}`}
         aria-label={done ? 'Mark as not done' : 'Mark as done'}
