@@ -63,6 +63,11 @@ export function loadState(): AppState {
   }
 }
 
+/** A finished one time task that left the list, kept only in the done history. */
+export function isArchived(task: Task): boolean {
+  return task.repeat === 'none' && Boolean(task.finishedOn) && task.finishMode !== 'keep'
+}
+
 export interface DayItem {
   task: Task
   done: boolean
@@ -142,6 +147,8 @@ export function rollForward(state: AppState, today: string, minutesNow: number):
   const tasks = state.tasks.map((task) => {
     // An hourly task comes back on its own, so it is never pushed away.
     if (REPEAT_STEP[task.repeat]) return task
+    // A finished one time task stays finished. It never moves on.
+    if (task.finishedOn) return task
 
     const finish = finishes.get(task.id)
     const past = finish === undefined ? hasSlotPassed(task.slot, hour) : finish <= minutesNow
@@ -214,14 +221,15 @@ export function useSmartTask() {
 
   // Pick one task at random each week. It gets extra attention for that week.
   useEffect(() => {
-    if (state.tasks.length === 0) {
+    const live = state.tasks.filter((task) => !isArchived(task))
+    if (live.length === 0) {
       if (state.dice) setState((current) => ({ ...current, dice: null }))
       return
     }
-    if (state.dice?.week === week && state.tasks.some((task) => task.id === state.dice!.taskId)) {
+    if (state.dice?.week === week && live.some((task) => task.id === state.dice!.taskId)) {
       return
     }
-    const pick = state.tasks[Math.floor(Math.random() * state.tasks.length)]
+    const pick = live[Math.floor(Math.random() * live.length)]
     setState((current) => ({ ...current, dice: { week, taskId: pick.id } }))
   }, [state.tasks, state.dice, week])
 
@@ -236,6 +244,7 @@ export function useSmartTask() {
         minutes: input.minutes,
         slot: input.slot,
         repeat: input.repeat,
+        finishMode: input.repeat === 'none' ? (input.finishMode ?? 'complete') : undefined,
         doneStep: input.doneStep,
         missStep: input.missStep,
         window: input.window,
@@ -262,6 +271,7 @@ export function useSmartTask() {
               minutes: input.minutes,
               slot: input.slot,
               repeat: input.repeat,
+              finishMode: input.repeat === 'none' ? (input.finishMode ?? 'complete') : undefined,
               doneStep: input.doneStep,
               missStep: input.missStep,
               window: input.window,
@@ -318,9 +328,15 @@ export function useSmartTask() {
 
         return {
           ...current,
-          tasks: current.tasks.map((item) =>
-            item.id === id ? { ...item, showAt: exists ? undefined : showAt } : item,
-          ),
+          tasks: current.tasks.map((item) => {
+            if (item.id !== id) return item
+            // A finished one time task records its day, so it never moves on.
+            // It keeps its time on the clock, so it stays in place as done.
+            if (item.repeat === 'none') {
+              return { ...item, finishedOn: exists ? undefined : day }
+            }
+            return { ...item, showAt: exists ? undefined : showAt }
+          }),
           completions: exists
             ? current.completions.filter((entry) => !(entry.taskId === id && entry.day === day))
             : [...current.completions, { taskId: id, day }],
@@ -367,7 +383,7 @@ export function useSmartTask() {
       setState((current) => ({
         ...current,
         tasks: current.tasks.map((task) =>
-          task.id === id ? { ...task, dueDate: target, showAt: undefined } : task,
+          task.id === id ? { ...task, dueDate: target, showAt: undefined, finishedOn: undefined } : task,
         ),
       }))
     },
@@ -405,7 +421,8 @@ export function useSmartTask() {
   )
 
   const diceTask = state.tasks.find(
-    (task) => state.dice?.week === week && task.id === state.dice.taskId,
+    (task) =>
+      state.dice?.week === week && task.id === state.dice.taskId && !isArchived(task),
   )
   const diceDoneThisWeek = diceTask
     ? state.completions.some((entry) => entry.taskId === diceTask.id && dayInWeek(entry.day, week))

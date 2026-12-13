@@ -6,7 +6,7 @@ import { breakBlocks } from './lib/break'
 import { buildDayPlan, clock, readHabits } from './lib/plan'
 import type { TaskBlock } from './lib/plan'
 import type { DayItem } from './lib/store'
-import { useSmartTask } from './lib/store'
+import { isArchived, useSmartTask } from './lib/store'
 import type { AppState, Repeat, Task, TaskInput } from './lib/types'
 import SettingsSheet from './components/SettingsSheet'
 import TaskSheet from './components/TaskSheet'
@@ -251,12 +251,13 @@ export default function App() {
                 }}
                 breaksForDay={(day) => (day < app.today ? [] : breakBlocks(app.breaks, day))}
                 onOpen={(task) => setSheet({ task })}
+                onToggle={(task, day) => app.toggleDone(task.id, day)}
               />
             )}
           </>
         ) : (
           <TasksView
-            tasks={app.tasks}
+            tasks={app.tasks.filter((task) => !isArchived(task))}
             today={app.today}
             diceId={app.diceTask?.id}
             onOpen={(task) => setSheet({ task })}

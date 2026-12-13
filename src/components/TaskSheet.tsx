@@ -9,7 +9,16 @@ import {
   windowUnit,
   type WindowUnit,
 } from '../lib/window'
-import type { Repeat, Slot, Step, StepUnit, Task, TaskInput, Window } from '../lib/types'
+import type {
+  FinishMode,
+  Repeat,
+  Slot,
+  Step,
+  StepUnit,
+  Task,
+  TaskInput,
+  Window,
+} from '../lib/types'
 
 const REPEAT_OPTIONS: { value: Repeat; label: string }[] = [
   { value: 'none', label: 'One time' },
@@ -130,6 +139,7 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
   const [repeat, setRepeat] = useState<Repeat>(task?.repeat ?? 'none')
   const [doneStep, setDoneStep] = useState<Step>(task?.doneStep ?? repeatStep(task?.repeat ?? 'none'))
   const [missStep, setMissStep] = useState<Step>(task?.missStep ?? repeatStep(task?.repeat ?? 'none'))
+  const [finishMode, setFinishMode] = useState<FinishMode>(task?.finishMode ?? 'complete')
   const today = dayKey(new Date())
   const [dated, setDated] = useState(Boolean(task?.window))
   const [dates, setDates] = useState<Window>(
@@ -163,6 +173,7 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
       missStep,
       window: dated && datesUnit ? dates : undefined,
       days: repeat === 'none' ? undefined : days,
+      finishMode: repeat === 'none' ? finishMode : undefined,
     })
   }
 
@@ -331,6 +342,33 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
           />
         )}
 
+        {repeat === 'none' && (
+          <div className="field">
+            <span className="field-label">When you finish it</span>
+            <div className="chips chips-wrap">
+              <button
+                type="button"
+                className={`chip chip-small ${finishMode === 'complete' ? 'is-on' : ''}`}
+                onClick={() => setFinishMode('complete')}
+              >
+                Complete it
+              </button>
+              <button
+                type="button"
+                className={`chip chip-small ${finishMode === 'keep' ? 'is-on' : ''}`}
+                onClick={() => setFinishMode('keep')}
+              >
+                Keep it on the list
+              </button>
+            </div>
+            <p className="field-hint">
+              {finishMode === 'complete'
+                ? 'It leaves your list and stays in your done history. It will not roll over.'
+                : 'It stays on your list, marked done. It will not roll over.'}
+            </p>
+          </div>
+        )}
+
         <StepField
           label="When you miss it"
           step={missStep}
@@ -340,7 +378,7 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
 
         <p className="field-hint">
           {repeat === 'none'
-            ? `A missed task moves on by ${stepText(missStep)}.`
+            ? `A missed task moves on by ${stepText(missStep)}. A finished task does not.`
             : `Done: back after ${stepText(doneStep)}. Missed: moves on by ${stepText(missStep)}.`}
         </p>
 

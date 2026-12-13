@@ -97,6 +97,10 @@ function cleanTask(raw: unknown, today: string): Task | null {
     missStep: cleanStep(value.missStep, base),
     window: cleanDates(value.window, repeat),
     days: cleanDays(value.days, repeat),
+    finishMode:
+      repeat === 'none' ? (value.finishMode === 'keep' ? 'keep' : 'complete') : undefined,
+    finishedOn:
+      repeat === 'none' && DATE.test(text(value.finishedOn)) ? text(value.finishedOn) : undefined,
     showAt: DATE.test(showAtDay)
       ? { day: showAtDay, minute: Math.min(24 * 60 - 1, Math.max(0, Math.round(showAtMinute))) }
       : undefined,

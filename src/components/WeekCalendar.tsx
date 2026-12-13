@@ -22,6 +22,8 @@ interface Props {
   /** Breaks the user set, drawn behind the tasks. */
   breaksForDay?: (day: string) => BreakBlock[]
   onOpen: (task: Task) => void
+  /** Mark a task done, or not done, from the calendar. */
+  onToggle?: (task: Task, day: string) => void
 }
 
 export default function WeekCalendar({
@@ -31,6 +33,7 @@ export default function WeekCalendar({
   planForDay,
   breaksForDay,
   onOpen,
+  onToggle,
 }: Props) {
   const [offset, setOffset] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -142,33 +145,43 @@ export default function WeekCalendar({
                 const { task, done } = block.item
                 const compact = height < 30
                 return (
-                  <button
+                  <div
                     key={task.id}
                     className={`cal-block ${done ? 'is-done' : ''} ${
                       diceId === task.id ? 'is-dice' : ''
                     } ${block.suggested ? 'is-suggested' : ''} ${compact ? 'is-compact' : ''}`}
                     style={{ top, height }}
-                    onClick={() => onOpen(task)}
                   >
-                    {compact ? (
-                      <span className="cal-block-title">
-                        {diceId === task.id && '⚄ '}
-                        {block.suggested && '◆ '}
-                        {task.title}
-                      </span>
-                    ) : (
-                      <>
-                        <span className="cal-block-time">
-                          {clock(block.start)}
-                          {diceId === task.id && ' ⚄'}
-                        </span>
+                    <button className="cal-open" onClick={() => onOpen(task)}>
+                      {compact ? (
                         <span className="cal-block-title">
+                          {diceId === task.id && '⚄ '}
                           {block.suggested && '◆ '}
                           {task.title}
                         </span>
-                      </>
+                      ) : (
+                        <>
+                          <span className="cal-block-time">
+                            {clock(block.start)}
+                            {diceId === task.id && ' ⚄'}
+                          </span>
+                          <span className="cal-block-title">
+                            {block.suggested && '◆ '}
+                            {task.title}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                    {onToggle && day === today && (
+                      <button
+                        className={`cal-check ${done ? 'is-done' : ''}`}
+                        aria-label={done ? 'Mark as not done' : 'Mark as done'}
+                        onClick={() => onToggle(task, day)}
+                      >
+                        <span className="cal-check-dot">{done ? '✓' : ''}</span>
+                      </button>
                     )}
-                  </button>
+                  </div>
                 )
               })}
 

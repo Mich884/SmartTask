@@ -19,6 +19,14 @@ export type Repeat =
 
 export type StepUnit = 'minute' | 'hour' | 'day' | 'week' | 'month'
 
+/**
+ * What a one time task does after you finish it.
+ * complete = it leaves the list and stays in your done history.
+ * keep = it stays on the list, marked done.
+ * Both never move on to another day.
+ */
+export type FinishMode = 'complete' | 'keep'
+
 /** A length of time, used to say when a task comes back. */
 export interface Step {
   amount: number
@@ -89,6 +97,10 @@ export interface Task {
   window?: Window
   /** Weekdays the task may show on, Monday first 0 to 6. Missing means any day. */
   days?: number[]
+  /** One time tasks only: what happens after you finish it. */
+  finishMode?: FinishMode
+  /** The day a one time task was finished. It does not move on after this. */
+  finishedOn?: string
   createdAt: string
 }
 
@@ -132,4 +144,5 @@ export interface TaskInput {
   missStep: Step
   window?: Window
   days?: number[]
+  finishMode?: FinishMode
 }
