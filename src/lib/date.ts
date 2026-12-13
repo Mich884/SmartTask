@@ -37,6 +37,38 @@ export function weekdayIndex(key: string): number {
   return parseDay(key).getDay()
 }
 
+/** Monday first position in the week, 0 to 6. */
+export function weekPosition(key: string): number {
+  return (weekdayIndex(key) + 6) % 7
+}
+
+export const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+export function shortWeekday(key: string): string {
+  return WEEKDAY_SHORT[weekPosition(key)]
+}
+
+export function dayNumber(key: string): number {
+  return parseDay(key).getDate()
+}
+
+/** The seven days of the week that holds this day, Monday first. */
+export function weekDays(key: string): string[] {
+  const monday = addDays(key, -weekPosition(key))
+  return Array.from({ length: 7 }, (_, index) => addDays(monday, index))
+}
+
+/** Short range for a week, for example "8 – 14 Dec". */
+export function formatWeekRange(days: string[]): string {
+  const first = parseDay(days[0])
+  const last = parseDay(days[days.length - 1])
+  const month = (date: Date) => date.toLocaleDateString(undefined, { month: 'short' })
+  if (first.getMonth() === last.getMonth()) {
+    return `${first.getDate()} – ${last.getDate()} ${month(last)}`
+  }
+  return `${first.getDate()} ${month(first)} – ${last.getDate()} ${month(last)}`
+}
+
 export function formatDay(key: string): string {
   return parseDay(key).toLocaleDateString(undefined, {
     weekday: 'long',
@@ -56,6 +88,13 @@ export function slotEndHour(slot: Slot): number {
   if (slot === 'morning') return 12
   if (slot === 'afternoon') return 17
   return 22
+}
+
+/** Hour when the time slot starts. Used by the calendar view. */
+export function slotStartHour(slot: Slot): number {
+  if (slot === 'morning') return 6
+  if (slot === 'afternoon') return 12
+  return 17
 }
 
 /** True when the slot window of that slot is already in the past for this date. */

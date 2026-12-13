@@ -287,6 +287,183 @@ button {
   margin-right: 6px;
 }
 
+/* Slots or calendar */
+.view-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.view-switch button {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  color: var(--muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.view-switch button.is-on {
+  background: var(--sage-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Week calendar */
+.week-cal {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-title {
+  flex: 1;
+  text-align: center;
+}
+
+.cal-range {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cal-this-week {
+  font-size: 11.5px;
+  color: var(--sage);
+  text-decoration: underline;
+}
+
+.cal-nav {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #f3eee4;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.cal-empty {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.cal-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: 40px repeat(7, 88px);
+  width: max-content;
+  min-width: 100%;
+  padding-bottom: 6px;
+}
+
+.cal-corner {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--card);
+}
+
+.cal-day {
+  text-align: center;
+  padding: 6px 2px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.cal-dow {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cal-dnum {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cal-day.is-today {
+  background: var(--sage-soft);
+}
+
+.cal-day.is-today .cal-dow,
+.cal-day.is-today .cal-dnum {
+  color: var(--sage);
+}
+
+.cal-hour {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--card);
+  padding: 4px 6px 0 8px;
+  font-size: 10.5px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 34px;
+  padding: 2px;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.cal-cell.is-today {
+  background: #faf6ec;
+}
+
+.cal-task {
+  width: 100%;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: var(--sage-soft);
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.cal-task.is-dice {
+  background: var(--ochre-soft);
+  box-shadow: inset 2px 0 0 var(--ochre);
+}
+
+.cal-task.is-done {
+  background: #f1ece1;
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: #cfc7b6;
+}
+
 .later {
   flex: none;
   width: 32px;
@@ -336,6 +513,62 @@ button {
 .ghost.danger {
   color: #a8635a;
   margin-right: auto;
+}
+
+/* Backup */
+.backup {
+  margin-top: 18px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.backup h2 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.backup .hint {
+  margin: 0 0 12px;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backup-actions .ghost {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14.5px;
+}
+
+.backup-actions .primary {
+  font-size: 14.5px;
+}
+
+.backup-ask {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--ochre-soft);
+}
+
+.backup-ask p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+}
+
+.backup-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--sage);
 }
 
 /* Bottom tabs */

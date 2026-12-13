@@ -157,6 +157,11 @@ export function useSmartTask() {
     }))
   }, [])
 
+  /** Put a whole backup in place of the current list. */
+  const replaceState = useCallback((next: AppState) => {
+    setState(rollForward(next, new Date()))
+  }, [])
+
   const sendToToday = useCallback((id: string) => {
     const target = dayKey(new Date())
     setState((current) => ({
@@ -211,6 +216,7 @@ export function useSmartTask() {
     week,
     tasks: state.tasks,
     completions: state.completions,
+    dice: state.dice,
     diceTask,
     diceDoneThisWeek,
     doneThisWeek,
@@ -222,5 +228,6 @@ export function useSmartTask() {
     toggleDone,
     sendToTomorrow,
     sendToToday,
+    replaceState,
   }
 }

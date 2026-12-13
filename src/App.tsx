@@ -1,16 +1,31 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatDay, relativeDay, SLOTS, SLOT_LABEL } from './lib/date'
+import { downloadBackup, parseBackup } from './lib/backup'
 import type { DayItem } from './lib/store'
 import { useSmartTask } from './lib/store'
-import type { Task, TaskInput } from './lib/types'
+import type { AppState, Task, TaskInput } from './lib/types'
 import TaskSheet from './components/TaskSheet'
+import WeekCalendar from './components/WeekCalendar'
+
+const VIEW_KEY = 'smarttask.view'
 
 const REPEAT_LABEL = { none: 'One time', daily: 'Every day', weekly: 'Every week' } as const
+
+function count(amount: number, word: string): string {
+  return `${amount} ${word}${amount === 1 ? '' : 's'}`
+}
 
 export default function App() {
   const app = useSmartTask()
   const [tab, setTab] = useState<'today' | 'tasks'>('today')
   const [sheet, setSheet] = useState<{ task?: Task } | null>(null)
+  const [view, setView] = useState<'slots' | 'calendar'>(() =>
+    localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'slots',
+  )
+
+  useEffect(() => {
+    localStorage.setItem(VIEW_KEY, view)
+  }, [view])
 
   const items = app.tasksForDay(app.today)
   const done = items.filter((item) => item.done).length
@@ -43,6 +58,21 @@ export default function App() {
       <main>
         {tab === 'today' ? (
           <>
+            <div className="view-switch">
+              <button
+                className={view === 'slots' ? 'is-on' : ''}
+                onClick={() => setView('slots')}
+              >
+                Time slots
+              </button>
+              <button
+                className={view === 'calendar' ? 'is-on' : ''}
+                onClick={() => setView('calendar')}
+              >
+                Calendar
+              </button>
+            </div>
+
             <section className="summary">
               <div className="summary-line">
                 <strong>
@@ -96,7 +126,7 @@ export default function App() {
               </section>
             )}
 
-            {SLOTS.map((slot) => {
+            {view === 'slots' ? SLOTS.map((slot) => {
               const slotItems = items.filter((item) => item.task.slot === slot)
               return (
                 <section className="slot" key={slot}>
@@ -128,7 +158,14 @@ export default function App() {
                   )}
                 </section>
               )
-            })}
+            }) : (
+              <WeekCalendar
+                today={app.today}
+                diceId={app.diceTask?.id}
+                itemsForDay={app.tasksForDay}
+                onOpen={(task) => setSheet({ task })}
+              />
+            )}
           </>
         ) : (
           <TasksView
@@ -138,6 +175,14 @@ export default function App() {
             onOpen={(task) => setSheet({ task })}
             onToday={app.sendToToday}
             onNew={() => setSheet({})}
+            onSaveCopy={() =>
+              downloadBackup({
+                tasks: app.tasks,
+                completions: app.completions,
+                dice: app.dice,
+              })
+            }
+            onLoadCopy={app.replaceState}
           />
         )}
       </main>
@@ -214,9 +259,37 @@ interface TasksViewProps {
   onOpen: (task: Task) => void
   onToday: (id: string) => void
   onNew: () => void
+  onSaveCopy: () => string
+  onLoadCopy: (state: AppState) => void
 }
 
-function TasksView({ tasks, today, diceId, onOpen, onToday, onNew }: TasksViewProps) {
+function TasksView({
+  tasks,
+  today,
+  diceId,
+  onOpen,
+  onToday,
+  onNew,
+  onSaveCopy,
+  onLoadCopy,
+}: TasksViewProps) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [note, setNote] = useState('')
+  const [pending, setPending] = useState<AppState | null>(null)
+
+  async function loadFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const next = parseBackup(await file.text())
+    if (!next) {
+      setPending(null)
+      setNote('That file is not a SmartTask backup. Your tasks did not change.')
+      return
+    }
+    setNote('')
+    setPending(next)
+  }
   const groups = [
     { repeat: 'daily', label: 'Every day' },
     { repeat: 'weekly', label: 'Every week' },
@@ -277,6 +350,60 @@ function TasksView({ tasks, today, diceId, onOpen, onToday, onNew }: TasksViewPr
           </section>
         )
       })}
+
+      <section className="backup">
+        <h2>Backup</h2>
+        <p className="hint">
+          Save your tasks to a file, or load them in another browser or on your phone.
+        </p>
+        <div className="backup-actions">
+          <button className="ghost" onClick={() => setNote(`Saved ${onSaveCopy()} to your downloads.`)}>
+            Save a copy
+          </button>
+          <button className="ghost" onClick={() => fileRef.current?.click()}>
+            Load a copy
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={loadFile}
+          />
+        </div>
+
+        {pending && (
+          <div className="backup-ask">
+            <p>
+              This file has {count(pending.tasks.length, 'task')}. Loading it replaces your{' '}
+              {count(tasks.length, 'task')}.
+            </p>
+            <div className="backup-actions">
+              <button
+                className="primary"
+                onClick={() => {
+                  onLoadCopy(pending)
+                  setNote(`Loaded ${count(pending.tasks.length, 'task')}.`)
+                  setPending(null)
+                }}
+              >
+                Load and replace
+              </button>
+              <button
+                className="ghost"
+                onClick={() => {
+                  setPending(null)
+                  setNote('Nothing loaded.')
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {note && <p className="backup-note">{note}</p>}
+      </section>
     </>
   )
 }
