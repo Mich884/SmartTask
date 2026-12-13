@@ -1,0 +1,277 @@
+import { useState } from 'react'
+import { formatDay, relativeDay, SLOTS, SLOT_LABEL } from './lib/date'
+import type { DayItem } from './lib/store'
+import { useSmartTask } from './lib/store'
+import type { Task, TaskInput } from './lib/types'
+import TaskSheet from './components/TaskSheet'
+
+const REPEAT_LABEL = { none: 'One time', daily: 'Every day', weekly: 'Every week' } as const
+
+export default function App() {
+  const app = useSmartTask()
+  const [tab, setTab] = useState<'today' | 'tasks'>('today')
+  const [sheet, setSheet] = useState<{ task?: Task } | null>(null)
+
+  const items = app.tasksForDay(app.today)
+  const done = items.filter((item) => item.done).length
+  const moved = items.filter((item) => !item.done && item.task.pushes > 0).length
+  const percent = items.length === 0 ? 0 : Math.round((done / items.length) * 100)
+
+  function save(input: TaskInput) {
+    if (sheet?.task) app.updateTask(sheet.task.id, input)
+    else app.addTask(input)
+    setSheet(null)
+  }
+
+  function remove() {
+    if (sheet?.task) app.deleteTask(sheet.task.id)
+    setSheet(null)
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div>
+          <p className="eyebrow">SmartTask</p>
+          <h1>{formatDay(app.today)}</h1>
+        </div>
+        <div className="week-badge" title="Week number">
+          {app.week.split('-W')[1] ? `Week ${Number(app.week.split('-W')[1])}` : ''}
+        </div>
+      </header>
+
+      <main>
+        {tab === 'today' ? (
+          <>
+            <section className="summary">
+              <div className="summary-line">
+                <strong>
+                  {done} of {items.length}
+                </strong>
+                <span>{items.length === 0 ? 'open' : done === items.length ? 'all clear' : 'done today'}</span>
+              </div>
+              <div className="bar">
+                <div className="bar-fill" style={{ width: `${percent}%` }} />
+              </div>
+              <p className="hint">
+                {moved > 0
+                  ? `${moved} task${moved === 1 ? '' : 's'} moved to today. Nothing here is late.`
+                  : 'Tasks that miss their day move to the next one. Nothing here is late.'}
+              </p>
+            </section>
+
+            {app.diceTask && (
+              <section className="dice">
+                <div className="dice-head">
+                  <span className="dice-icon" aria-hidden="true">⚄</span>
+                  <div>
+                    <p className="dice-title">Dice pick of the week</p>
+                    <p className="dice-sub">
+                      {app.diceDoneThisWeek
+                        ? 'Done this week. Nice.'
+                        : 'One random task from your list gets extra pull this week.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="dice-task">
+                  <button
+                    className={`check ${app.diceDoneThisWeek ? 'is-done' : ''}`}
+                    aria-label={app.diceDoneThisWeek ? 'Mark as not done' : 'Mark as done'}
+                    onClick={() => app.toggleDone(app.diceTask!.id, app.today)}
+                  >
+                    {app.diceDoneThisWeek ? '✓' : ''}
+                  </button>
+                  <button className="row-main" onClick={() => setSheet({ task: app.diceTask })}>
+                    <span className={`row-title ${app.diceDoneThisWeek ? 'is-done' : ''}`}>
+                      {app.diceTask.title}
+                    </span>
+                    <span className="row-meta">
+                      {app.diceTask.minutes} min · {SLOT_LABEL[app.diceTask.slot]}
+                    </span>
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {SLOTS.map((slot) => {
+              const slotItems = items.filter((item) => item.task.slot === slot)
+              return (
+                <section className="slot" key={slot}>
+                  <div className="slot-head">
+                    <h2>{SLOT_LABEL[slot]}</h2>
+                    <span className="slot-count">
+                      {slotItems.filter((item) => item.done).length}/{slotItems.length}
+                    </span>
+                  </div>
+                  {slotItems.length === 0 ? (
+                    <p className="slot-empty">Free</p>
+                  ) : (
+                    <ul className="rows">
+                      {slotItems.map((item) => (
+                        <TaskRow
+                          key={item.task.id}
+                          item={item}
+                          isDice={app.diceTask?.id === item.task.id}
+                          onToggle={() => app.toggleDone(item.task.id, app.today)}
+                          onOpen={() => setSheet({ task: item.task })}
+                          onLater={
+                            item.task.repeat === 'none'
+                              ? () => app.sendToTomorrow(item.task.id, app.today)
+                              : undefined
+                          }
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )
+            })}
+          </>
+        ) : (
+          <TasksView
+            tasks={app.tasks}
+            today={app.today}
+            diceId={app.diceTask?.id}
+            onOpen={(task) => setSheet({ task })}
+            onToday={app.sendToToday}
+            onNew={() => setSheet({})}
+          />
+        )}
+      </main>
+
+      <nav className="tabs">
+        <button className={tab === 'today' ? 'is-on' : ''} onClick={() => setTab('today')}>
+          Today
+        </button>
+        <button className={tab === 'tasks' ? 'is-on' : ''} onClick={() => setTab('tasks')}>
+          All tasks
+        </button>
+        <button className="tab-add" aria-label="New task" onClick={() => setSheet({})}>
+          +
+        </button>
+      </nav>
+
+      {sheet && (
+        <TaskSheet
+          key={sheet.task?.id ?? 'new'}
+          task={sheet.task}
+          onSave={save}
+          onDelete={sheet.task ? remove : undefined}
+          onClose={() => setSheet(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+interface RowProps {
+  item: DayItem
+  isDice: boolean
+  onToggle: () => void
+  onOpen: () => void
+  onLater?: () => void
+}
+
+function TaskRow({ item, isDice, onToggle, onOpen, onLater }: RowProps) {
+  const { task, done } = item
+  return (
+    <li className={`row ${done ? 'is-done' : ''}`}>
+      <button
+        className={`check ${done ? 'is-done' : ''}`}
+        aria-label={done ? 'Mark as not done' : 'Mark as done'}
+        onClick={onToggle}
+      >
+        {done ? '✓' : ''}
+      </button>
+      <button className="row-main" onClick={onOpen}>
+        <span className="row-title">
+          {isDice && <span className="dice-mark" aria-hidden="true">⚄</span>}
+          {task.title}
+        </span>
+        <span className="row-meta">
+          {task.minutes} min
+          {task.repeat !== 'none' && ` · ${REPEAT_LABEL[task.repeat]}`}
+          {task.pushes > 0 && ` · moved ${task.pushes}×`}
+        </span>
+      </button>
+      {onLater && (
+        <button className="later" aria-label="Move to tomorrow" onClick={onLater}>
+          →
+        </button>
+      )}
+    </li>
+  )
+}
+
+interface TasksViewProps {
+  tasks: Task[]
+  today: string
+  diceId?: string
+  onOpen: (task: Task) => void
+  onToday: (id: string) => void
+  onNew: () => void
+}
+
+function TasksView({ tasks, today, diceId, onOpen, onToday, onNew }: TasksViewProps) {
+  const groups = [
+    { repeat: 'daily', label: 'Every day' },
+    { repeat: 'weekly', label: 'Every week' },
+    { repeat: 'none', label: 'One time' },
+  ] as const
+
+  return (
+    <>
+      <section className="summary">
+        <div className="summary-line">
+          <strong>{tasks.length} task{tasks.length === 1 ? '' : 's'}</strong>
+          <span>in your list</span>
+        </div>
+        <p className="hint">Add only what feels light. A short list is a good list.</p>
+      </section>
+
+      {tasks.length === 0 && (
+        <section className="empty">
+          <p>Your list is empty.</p>
+          <button className="primary" onClick={onNew}>
+            Add your first task
+          </button>
+        </section>
+      )}
+
+      {groups.map((group) => {
+        const groupTasks = tasks.filter((task) => task.repeat === group.repeat)
+        if (groupTasks.length === 0) return null
+        return (
+          <section className="slot" key={group.repeat}>
+            <div className="slot-head">
+              <h2>{group.label}</h2>
+              <span className="slot-count">{groupTasks.length}</span>
+            </div>
+            <ul className="rows">
+              {groupTasks.map((task) => (
+                <li className="row" key={task.id}>
+                  <button className="row-main" onClick={() => onOpen(task)}>
+                    <span className="row-title">
+                      {diceId === task.id && <span className="dice-mark" aria-hidden="true">⚄</span>}
+                      {task.title}
+                    </span>
+                    <span className="row-meta">
+                      {task.minutes} min · {SLOT_LABEL[task.slot]}
+                      {task.repeat === 'none' && ` · ${relativeDay(task.dueDate, today)}`}
+                      {task.pushes > 0 && ` · moved ${task.pushes}×`}
+                    </span>
+                  </button>
+                  {task.repeat === 'none' && task.dueDate !== today && (
+                    <button className="later" aria-label="Move to today" onClick={() => onToday(task.id)}>
+                      ↺
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      })}
+    </>
+  )
+}
