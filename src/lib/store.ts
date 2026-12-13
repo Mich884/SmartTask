@@ -96,6 +96,7 @@ export function useSmartTask() {
     const task: Task = {
       id: crypto.randomUUID(),
       title: input.title.trim(),
+      description: input.description.trim() || undefined,
       minutes: input.minutes,
       slot: input.slot,
       repeat: input.repeat,
@@ -115,6 +116,7 @@ export function useSmartTask() {
           ? {
               ...task,
               title: input.title.trim(),
+              description: input.description.trim() || undefined,
               minutes: input.minutes,
               slot: input.slot,
               repeat: input.repeat,

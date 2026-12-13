@@ -19,6 +19,7 @@ interface Props {
 
 export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
   const [title, setTitle] = useState(task?.title ?? '')
+  const [description, setDescription] = useState(task?.description ?? '')
   const [minutes, setMinutes] = useState(task?.minutes ?? 15)
   const [slot, setSlot] = useState<Slot>(task?.slot ?? 'morning')
   const [repeat, setRepeat] = useState<Repeat>(task?.repeat ?? 'none')
@@ -26,7 +27,7 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
   function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!title.trim()) return
-    onSave({ title, minutes, slot, repeat })
+    onSave({ title, description, minutes, slot, repeat })
   }
 
   return (
@@ -43,6 +44,17 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Water the plants"
             maxLength={80}
+          />
+        </label>
+
+        <label className="field">
+          <span className="field-label">Details (optional)</span>
+          <textarea
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="Fill the blue can, not the green one"
+            rows={3}
+            maxLength={300}
           />
         </label>
 

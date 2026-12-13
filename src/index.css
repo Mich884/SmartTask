@@ -273,6 +273,15 @@ button {
   color: var(--muted);
 }
 
+.row-desc {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin-top: 2px;
+}
+
 .dice-mark {
   color: var(--ochre);
   margin-right: 6px;
@@ -431,7 +440,8 @@ button {
   font-weight: 600;
 }
 
-.field input {
+.field input,
+.field textarea {
   width: 100%;
   font: inherit;
   padding: 12px 14px;
@@ -441,7 +451,14 @@ button {
   color: var(--ink);
 }
 
-.field input:focus {
+.field textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.4;
+}
+
+.field input:focus,
+.field textarea:focus {
   outline: 2px solid var(--sage);
   outline-offset: 1px;
 }

@@ -85,6 +85,9 @@ export default function App() {
                     <span className={`row-title ${app.diceDoneThisWeek ? 'is-done' : ''}`}>
                       {app.diceTask.title}
                     </span>
+                    {app.diceTask.description && (
+                      <span className="row-desc">{app.diceTask.description}</span>
+                    )}
                     <span className="row-meta">
                       {app.diceTask.minutes} min · {SLOT_LABEL[app.diceTask.slot]}
                     </span>
@@ -188,6 +191,7 @@ function TaskRow({ item, isDice, onToggle, onOpen, onLater }: RowProps) {
           {isDice && <span className="dice-mark" aria-hidden="true">⚄</span>}
           {task.title}
         </span>
+        {task.description && <span className="row-desc">{task.description}</span>}
         <span className="row-meta">
           {task.minutes} min
           {task.repeat !== 'none' && ` · ${REPEAT_LABEL[task.repeat]}`}
@@ -255,6 +259,7 @@ function TasksView({ tasks, today, diceId, onOpen, onToday, onNew }: TasksViewPr
                       {diceId === task.id && <span className="dice-mark" aria-hidden="true">⚄</span>}
                       {task.title}
                     </span>
+                    {task.description && <span className="row-desc">{task.description}</span>}
                     <span className="row-meta">
                       {task.minutes} min · {SLOT_LABEL[task.slot]}
                       {task.repeat === 'none' && ` · ${relativeDay(task.dueDate, today)}`}

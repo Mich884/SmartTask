@@ -8,6 +8,8 @@ export type Repeat = 'none' | 'daily' | 'weekly'
 export interface Task {
   id: string
   title: string
+  /** Free note about the task. Not used by the schedule. */
+  description?: string
   minutes: number
   slot: Slot
   repeat: Repeat
@@ -38,6 +40,7 @@ export interface AppState {
 
 export interface TaskInput {
   title: string
+  description: string
   minutes: number
   slot: Slot
   repeat: Repeat
