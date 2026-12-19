@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { addDays, dayNumber, formatWeekRange, shortWeekday, weekDays } from '../lib/date'
 import type { BreakBlock } from '../lib/break'
 import { clock, nextOnly } from '../lib/plan'
-import type { Block } from '../lib/plan'
+import type { Block, TaskBlock } from '../lib/plan'
 import type { Task } from '../lib/types'
 
+/** How long a finger stays down before a release shows the time note. */
+const HOLD_MS = 450
 const START_HOUR = 6
 const END_HOUR = 22
 /** Keep in step with the 64px row in index.css. */
@@ -36,7 +39,18 @@ export default function WeekCalendar({
   onToggle,
 }: Props) {
   const [offset, setOffset] = useState(0)
+  const [tip, setTip] = useState<Tip | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const holdRef = useRef<{
+    timer: number
+    fired: boolean
+    taskId: string
+    x: number
+    y: number
+    show: () => void
+  } | null>(null)
+  // The click that follows a long press must not open the task.
+  const skipClick = useRef<{ taskId: string; until: number } | null>(null)
   const days = useMemo(() => weekDays(addDays(today, offset * 7)), [today, offset])
   // Each task shows at its next time only, so the week stays light.
   const plans = nextOnly(days.map((day) => planForDay(day)))
@@ -54,6 +68,106 @@ export default function WeekCalendar({
       index * width + hourColumn - (container.clientWidth - width) / 2,
     )
   }, [days, today])
+
+  function showTip(el: HTMLElement, task: Task, block: TaskBlock) {
+    const rect = el.getBoundingClientRect()
+    const above = rect.top > 96
+    setTip({
+      key: `${task.id}@${block.start}`,
+      title: task.title,
+      time: `${clock(block.start)} – ${clock(block.start + block.minutes)}`,
+      minutes: block.minutes,
+      x: rect.left + rect.width / 2,
+      y: above ? rect.top : rect.bottom,
+      above,
+    })
+  }
+
+  function cancelHold() {
+    const hold = holdRef.current
+    if (hold) window.clearTimeout(hold.timer)
+    holdRef.current = null
+  }
+
+  function startHold(e: React.PointerEvent<HTMLDivElement>, task: Task, block: TaskBlock) {
+    if (e.pointerType === 'mouse') return
+    if ((e.target as HTMLElement).closest('.cal-check')) return
+    cancelHold()
+    const el = e.currentTarget
+    const x = e.clientX
+    const y = e.clientY
+    const timer = window.setTimeout(() => {
+      // The hold is long enough now, so the release will show the note.
+      if (holdRef.current) holdRef.current.fired = true
+    }, HOLD_MS)
+    holdRef.current = {
+      timer,
+      fired: false,
+      taskId: task.id,
+      x,
+      y,
+      show: () => showTip(el, task, block),
+    }
+  }
+
+  function moveHold(e: React.PointerEvent<HTMLDivElement>) {
+    const hold = holdRef.current
+    if (!hold) return
+    // A finger that slides is scrolling, not holding.
+    if (Math.abs(e.clientX - hold.x) > 10 || Math.abs(e.clientY - hold.y) > 10) cancelHold()
+  }
+
+  function endHold() {
+    const hold = holdRef.current
+    if (!hold) return
+    window.clearTimeout(hold.timer)
+    holdRef.current = null
+    if (!hold.fired) return
+    // The release shows the note, so the click after it must not open the task.
+    skipClick.current = { taskId: hold.taskId, until: Date.now() + 700 }
+    hold.show()
+  }
+
+  function openTask(task: Task) {
+    const skip = skipClick.current
+    if (skip && skip.taskId === task.id && Date.now() < skip.until) {
+      skipClick.current = null
+      return
+    }
+    setTip(null)
+    onOpen(task)
+  }
+
+  useEffect(() => () => cancelHold(), [])
+
+  // Switching weeks removes a note that no longer points at a task.
+  useEffect(() => {
+    setTip(null)
+  }, [days])
+
+  // A note shown by touch closes when the user taps elsewhere or resizes.
+  useEffect(() => {
+    if (!tip) return
+    function onDown(e: PointerEvent) {
+      const target = e.target as HTMLElement | null
+      if (e.pointerType === 'mouse' && target?.closest('.cal-block')) return
+      setTip(null)
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setTip(null)
+    }
+    function onResize() {
+      setTip(null)
+    }
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [tip])
 
   return (
     <section className="week-cal">
@@ -76,7 +190,7 @@ export default function WeekCalendar({
 
       {planned === 0 && <p className="cal-empty">Nothing planned this week.</p>}
 
-      <div className="cal-scroll" ref={scrollRef}>
+      <div className="cal-scroll" ref={scrollRef} onScroll={() => setTip(null)}>
         <div className="cal-grid">
           <div className="cal-corner" />
           {days.map((day) => (
@@ -151,8 +265,23 @@ export default function WeekCalendar({
                       diceId === task.id ? 'is-dice' : ''
                     } ${block.suggested ? 'is-suggested' : ''} ${compact ? 'is-compact' : ''}`}
                     style={{ top, height }}
+                    // Hover on a laptop, or hold and release on a phone,
+                    // shows the full name and the exact time.
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') showTip(e.currentTarget, task, block)
+                    }}
+                    onPointerLeave={(e) => {
+                      if (e.pointerType === 'mouse') setTip(null)
+                    }}
+                    onPointerDown={(e) => startHold(e, task, block)}
+                    onPointerMove={moveHold}
+                    onPointerUp={endHold}
+                    onPointerCancel={cancelHold}
+                    onContextMenu={(e) => {
+                      if (holdRef.current) e.preventDefault()
+                    }}
                   >
-                    <button className="cal-open" onClick={() => onOpen(task)}>
+                    <button className="cal-open" onClick={() => openTask(task)}>
                       {compact ? (
                         <span className="cal-block-title">
                           {diceId === task.id && '⚄ '}
@@ -198,6 +327,52 @@ export default function WeekCalendar({
           ))}
         </div>
       </div>
+
+      {tip && createPortal(<CalTip key={tip.key} tip={tip} />, document.body)}
     </section>
+  )
+}
+
+interface Tip {
+  key: string
+  title: string
+  /** Exact start and end on the clock, for example "09:15 – 09:30". */
+  time: string
+  minutes: number
+  /** Viewport point the note points at. */
+  x: number
+  y: number
+  above: boolean
+}
+
+/** A small note with the full task name and its exact time. */
+function CalTip({ tip }: { tip: Tip }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [left, setLeft] = useState(tip.x)
+  const [place, setPlace] = useState({ top: tip.above ? tip.y - 8 : tip.y + 8, above: tip.above })
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const pad = 8
+    const half = el.offsetWidth / 2
+    // Keep the note on the screen, even when the block is near an edge.
+    setLeft(Math.min(Math.max(tip.x, pad + half), window.innerWidth - pad - half))
+    const above = tip.above && tip.y - el.offsetHeight - 8 >= pad
+    setPlace({ top: above ? tip.y - 8 : tip.y + 8, above })
+  }, [tip])
+
+  return (
+    <div
+      ref={ref}
+      role="tooltip"
+      className={`cal-tip ${place.above ? '' : 'is-below'}`}
+      style={{ left, top: place.top }}
+    >
+      <span className="cal-tip-title">{tip.title}</span>
+      <span className="cal-tip-time">
+        {tip.time} · {tip.minutes} min
+      </span>
+    </div>
   )
 }
