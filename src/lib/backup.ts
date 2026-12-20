@@ -86,7 +86,7 @@ function cleanTask(raw: unknown, today: string): Task | null {
   return {
     id: text(value.id) || crypto.randomUUID(),
     title: title.slice(0, 80),
-    description: description ? description.slice(0, 900) : undefined,
+    description: description ? description.slice(0, 1500) : undefined,
     minutes,
     slot,
     repeat,
