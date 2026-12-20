@@ -201,7 +201,7 @@ export default function TaskSheet({ task, onSave, onDelete, onClose }: Props) {
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Fill the blue can, not the green one"
             rows={3}
-            maxLength={300}
+            maxLength={900}
           />
         </label>
 
