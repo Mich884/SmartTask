@@ -390,6 +390,13 @@ button {
   color: var(--muted);
 }
 
+.rest-row.is-next {
+  background: var(--sage-soft);
+  box-shadow: inset 3px 0 0 var(--sage);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .rest-row::before {
   content: '';
   width: 20px;

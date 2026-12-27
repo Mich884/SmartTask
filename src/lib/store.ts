@@ -393,7 +393,7 @@ export function useSmartTask() {
   const tasksForDay = useCallback(
     (day: string): DayItem[] =>
       state.tasks
-        .filter((task) => onDay(task, day))
+        .filter((task) => !isArchived(task) && onDay(task, day))
         .sort(
           (a, b) => slotOrder(a.slot) - slotOrder(b.slot) || a.createdAt.localeCompare(b.createdAt),
         )

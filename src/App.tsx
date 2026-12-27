@@ -173,7 +173,15 @@ export default function App() {
                 const isNow = app.period === slot
                 const slotBlocks = plan.filter((block) => block.slot === slot)
                 const slotTasks = slotBlocks.filter((block): block is TaskBlock => block.kind === 'task')
-                const nextTask = slotTasks.find((block) => !block.item.done)
+                // The plan's next item may be a task or a break. A done task
+                // gives its place to what comes after it.
+                const nextBlock = slotBlocks.find(
+                  (block) => block.kind === 'rest' || !block.item.done,
+                )
+                const peek =
+                  nextBlock?.kind === 'rest'
+                    ? `${nextBlock.label} · ${nextBlock.minutes} min`
+                    : nextBlock?.item.task.title
                 return (
                   <section
                     className={`slot ${isOpen ? 'is-open' : 'is-closed'} ${
@@ -188,9 +196,7 @@ export default function App() {
                     >
                       <span className="slot-name">{SLOT_LABEL[slot]}</span>
                       {isNow && <span className="slot-now">now</span>}
-                      {!isOpen && nextTask && (
-                        <span className="slot-peek">{nextTask.item.task.title}</span>
-                      )}
+                      {!isOpen && peek && <span className="slot-peek">{peek}</span>}
                       <span className="slot-count">
                         {slotTasks.filter((block) => block.item.done).length}/{slotTasks.length}
                       </span>
@@ -205,7 +211,10 @@ export default function App() {
                         <ul className="rows">
                           {slotBlocks.map((block) =>
                             block.kind === 'rest' ? (
-                              <li className="rest-row" key={`rest-${block.start}`}>
+                              <li
+                                className={`rest-row ${nextBlock === block ? 'is-next' : ''}`}
+                                key={`rest-${block.start}`}
+                              >
                                 {block.label} · {block.minutes} min
                               </li>
                             ) : (
@@ -213,7 +222,7 @@ export default function App() {
                                 key={block.item.task.id}
                                 item={block.item}
                                 time={clock(block.start)}
-                                isNext={nextTask?.item.task.id === block.item.task.id}
+                                isNext={nextBlock === block}
                                 isDice={app.diceTask?.id === block.item.task.id}
                                 isSuggested={block.suggested === true}
                                 onToggle={() => app.toggleDone(block.item.task.id, app.today)}
