@@ -187,10 +187,28 @@ interface Laid {
   ends: Partial<Record<Slot, number>>
 }
 
+/** The rest that follows a task, or 0 for none. */
+function restLength(
+  minutes: number,
+  plan: BreakPlan,
+  rests: number,
+  sinceRest: number,
+  last: boolean,
+  lastOfDay: boolean,
+): number {
+  let rest = 0
+  if (minutes >= LONG) rest = plan.maxMinutes
+  else if (!last && sinceRest >= 2) rest = plan.minMinutes
+  // The user asked for at least this many breaks a day.
+  if (rests < plan.minCount && !lastOfDay) rest = Math.max(rest, plan.minMinutes)
+  return rest
+}
+
 /**
  * Lay the day out on the clock: tasks start one after another inside their
  * time slot, and a rest is added after long tasks and after every two tasks.
- * A task never starts inside a break the user set.
+ * A task never starts inside a break the user set. Free time at the end of a
+ * slot goes to tasks of the next slot, when they fit before it starts.
  */
 function layout(
   items: DayItem[],
@@ -206,6 +224,8 @@ function layout(
   const lastSlot = [...SLOTS].reverse().find((slot) => items.some((item) => slotOf(item) === slot))
   const blocks: Block[] = []
   const ends: Partial<Record<Slot, number>> = {}
+  // Tasks already put on the clock, so none takes two places.
+  const used = new Set<string>()
   let rests = 0
   let sinceRest = 0
   let cursor = slotStartHour('morning') * 60
@@ -215,7 +235,7 @@ function layout(
     // tasks fill the time around it, starting with the first of them.
     const slotStart = slotStartHour(slot) * 60
     const slotItems = orderItems(
-      items.filter((item) => slotOf(item) === slot),
+      items.filter((item) => slotOf(item) === slot && !used.has(item.task.id)),
       diceId,
     ).sort((a, b) => (a.at ?? slotStart) - (b.at ?? slotStart))
     let minute = Math.max(cursor, slotStart)
@@ -246,16 +266,13 @@ function layout(
         minutes,
         suggested: options.suggested === item.task.id,
       })
+      used.add(item.task.id)
       minute = start + minutes
       sinceRest += 1
 
       const last = index === slotItems.length - 1
       const lastOfDay = last && slot === lastSlot
-      let rest = 0
-      if (item.task.minutes >= LONG) rest = plan.maxMinutes
-      else if (!last && sinceRest >= 2) rest = plan.minMinutes
-      // The user asked for at least this many breaks a day.
-      if (rests < plan.minCount && !lastOfDay) rest = Math.max(rest, plan.minMinutes)
+      let rest = restLength(item.task.minutes, plan, rests, sinceRest, last, lastOfDay)
       if (last && slot === 'morning' && planned >= 180) {
         rest = Math.max(rest, Math.round((plan.minMinutes + plan.maxMinutes) / 2))
       }
@@ -271,6 +288,57 @@ function layout(
         rests += 1
         sinceRest = 0
         minute += rest
+      }
+    }
+
+    // The free time before the next slot starts can hold tasks of that slot
+    // that fit, in the usual order. Tasks with a set moment, tasks that are
+    // done and repeating tasks keep their own place, and breaks still win.
+    const nextSlot = SLOTS[SLOTS.indexOf(slot) + 1]
+    if (nextSlot && slotItems.length > 0) {
+      const limit = slotEndHour(slot) * 60
+      const spare = orderItems(
+        items.filter(
+          (item) =>
+            slotOf(item) === nextSlot &&
+            !used.has(item.task.id) &&
+            !item.done &&
+            item.at === undefined &&
+            !REPEAT_STEP[item.task.repeat],
+        ),
+        diceId,
+      )
+      for (const item of spare) {
+        const minutes = Math.max(item.task.minutes, 5)
+        const start = freeStart(Math.max(minute, notBefore ?? 0), minutes, fixed)
+        if (start + minutes > limit) continue
+
+        blocks.push({
+          kind: 'task',
+          item,
+          slot,
+          start,
+          minutes,
+          suggested: options.suggested === item.task.id,
+        })
+        used.add(item.task.id)
+        minute = start + minutes
+        sinceRest += 1
+
+        // A rest that would run into the next slot is left out.
+        const rest = restLength(minutes, plan, rests, sinceRest, false, false)
+        if (rest > 0 && rests < plan.maxCount && minute + rest <= limit) {
+          blocks.push({
+            kind: 'rest',
+            slot,
+            start: minute,
+            minutes: rest,
+            label: rest >= 30 ? 'Longer break' : 'Break',
+          })
+          rests += 1
+          sinceRest = 0
+          minute += rest
+        }
       }
     }
 
